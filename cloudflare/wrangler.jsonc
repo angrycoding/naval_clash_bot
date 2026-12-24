@@ -1,0 +1,10 @@
+{
+	"name": "naval-clash",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-04-01",
+	// client's production build is served by the same worker
+	"assets": { "directory": "../client/dist", "run_worker_first": ["/api/*"] },
+	"durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "Lobby" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lobby"] }],
+	"dev": { "port": 3495 }
+}

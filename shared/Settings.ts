@@ -1,9 +1,3 @@
-const process = (
-	typeof global?.process === 'object' &&
-	typeof global?.process?.env === 'object' &&
-	global?.process
-);
-
 const Settings = {
 
 	// various frontend settings
@@ -11,10 +5,9 @@ const Settings = {
 	theme_color: "#517DA2",
 	CACHE_NAME: "naval_clash_bot",
 
-	// socket.io settings
-	socketIoPort: 3495,
-	socketIoPath: "/api/",
-	socketIoHost: 'https://new.videotam.ru',
+	// WebSocket settings (port is used only for the local development)
+	webSocketPort: 3495,
+	webSocketPath: "/api/",
 
 	// how long to wait for the next shot
 	waitForShotS: 30,
@@ -30,17 +23,6 @@ const Settings = {
 
 	// how long to wait on place ship screen when playing with the friend
 	waitForPlayP2PS: 60,
-
-	/* TELEGRAM BOT SETTINGS */
-
-	// telegram api url (just in case if you need to change it for self hosted bots)
-	// see https://core.telegram.org/bots/api#using-a-local-bot-api-server
-	telegramBotApiUrl: "https://api.telegram.org",
-
-	telegramBotRequestTimeoutMs: 1000,
-	telegramBotToken: process?.env?.telegramBotToken,
-	telegramWebhookUrl: process?.env?.telegramWebhookUrl,
-	telegramBotPort: parseInt(process?.env?.telegramBotPort, 10),
 
 	// various backend settings
 
