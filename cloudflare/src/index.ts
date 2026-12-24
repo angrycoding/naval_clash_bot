@@ -4,15 +4,21 @@ import ServerToClientEvents from '../../shared/ServerToClientEvents';
 import getRandomInt from '../../shared/getRandomInt';
 import GameState, { GameStatus } from '../../shared/GameState';
 import Map from '../../shared/Map';
+import renderStatsPage, { Stats } from './statsPage';
 
 interface Env {
 	LOBBY: DurableObjectNamespace<Lobby>;
+	// set with: wrangler secret put STATS_PASSWORD
+	STATS_PASSWORD?: string;
 }
 
 // Stored in the WebSocket attachment, so it survives hibernation of the object.
 // Attachment size is limited, that's why everything that comes from the client is limited too.
 interface SocketData {
 	connectedAt: number;
+	country?: string;
+	// how players of the next game have met each other
+	gameKind?: 'friend' | 'replay';
 	persistentUserId?: string;
 	userName?: string;
 	userId?: string;
@@ -37,6 +43,10 @@ const STALE_SOCKET_MS = 1000 * 100;
 
 // how long to wait until the player confirms that he is online
 const PROBE_TIMEOUT_MS = 1000 * 3;
+
+const STATS_DAYS = 30;
+
+const getDay = (time = Date.now()) => new Date(time).toISOString().slice(0, 10);
 
 const getNonEmptyString = (value: unknown): string => (
 	typeof value === 'string' ? value.trim() : ''
@@ -88,12 +98,30 @@ export class Lobby extends DurableObject<Env> {
 			from_user_id TEXT NOT NULL,
 			cell INTEGER NOT NULL
 		)`);
+		ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS stats_players (
+			player TEXT NOT NULL,
+			day TEXT NOT NULL,
+			country TEXT NOT NULL,
+			searched INTEGER NOT NULL DEFAULT 0,
+			played INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (player, day)
+		) WITHOUT ROWID`);
+		ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS stats_days (
+			day TEXT PRIMARY KEY,
+			random_games INTEGER NOT NULL DEFAULT 0,
+			friend_games INTEGER NOT NULL DEFAULT 0,
+			replays INTEGER NOT NULL DEFAULT 0,
+			max_online INTEGER NOT NULL DEFAULT 0
+		) WITHOUT ROWID`);
 	}
 
-	async fetch(): Promise<Response> {
+	async fetch(request: Request): Promise<Response> {
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server);
-		server.serializeAttachment({ connectedAt: Date.now() });
+		server.serializeAttachment({
+			connectedAt: Date.now(),
+			country: request.headers.get('CF-IPCountry') || 'XX'
+		});
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
@@ -121,6 +149,61 @@ export class Lobby extends DurableObject<Env> {
 	webSocketClose(socket: WebSocket) {
 		try { socket.close(); }
 		catch (e) {}
+	}
+
+	getStats(): Stats {
+		const { sql } = this.ctx.storage;
+		const since = getDay(Date.now() - (STATS_DAYS - 1) * 24 * 60 * 60 * 1000);
+		return {
+			online: this.getSockets().filter(({ data }) => data.persistentUserId).length,
+			total: {
+				players: sql.exec<{ n: number }>('SELECT COUNT(DISTINCT player) AS n FROM stats_players').one().n,
+				games: sql.exec<{ n: number }>('SELECT COALESCE(SUM(random_games + friend_games + replays), 0) AS n FROM stats_days').one().n
+			},
+			days: sql.exec<Stats['days'][number]>(`
+				WITH first_days AS (SELECT player, MIN(day) AS first_day FROM stats_players GROUP BY player)
+				SELECT
+					p.day AS day,
+					COUNT(*) AS players,
+					SUM(f.first_day = p.day) AS newPlayers,
+					SUM(p.searched AND NOT p.played) AS notMatched,
+					COALESCE(d.random_games, 0) AS randomGames,
+					COALESCE(d.friend_games, 0) AS friendGames,
+					COALESCE(d.replays, 0) AS replays,
+					COALESCE(d.max_online, 0) AS maxOnline
+				FROM stats_players p
+				JOIN first_days f ON f.player = p.player
+				LEFT JOIN stats_days d ON d.day = p.day
+				WHERE p.day >= ?
+				GROUP BY p.day ORDER BY p.day DESC
+			`, since).toArray(),
+			countries: sql.exec<Stats['countries'][number]>(`
+				SELECT country, COUNT(DISTINCT player) AS players FROM stats_players
+				WHERE day >= ? GROUP BY country ORDER BY players DESC, country
+			`, since).toArray()
+		};
+	}
+
+	// statistics should never break the game
+	private saveStats(callback: (sql: SqlStorage, day: string) => void) {
+		try { callback(this.ctx.storage.sql, getDay()); }
+		catch (e) { console.error('stats', e); }
+	}
+
+	private savePlayer(socket: WebSocket, flag?: 'searched' | 'played') {
+		this.saveStats((sql, day) => {
+			const { persistentUserId, country } = getData(socket);
+			// part of the id is enough to count players, but not enough to act on their behalf
+			const player = persistentUserId!.slice(0, 24);
+			sql.exec(
+				'INSERT INTO stats_players (player, day, country) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+				player, day, country || 'XX'
+			);
+			if (flag) sql.exec(
+				`UPDATE stats_players SET ${flag} = 1 WHERE player = ? AND day = ? AND ${flag} = 0`,
+				player, day
+			);
+		});
 	}
 
 	private getSockets(): Array<{ socket: WebSocket, data: SocketData }> {
@@ -157,6 +240,12 @@ export class Lobby extends DurableObject<Env> {
 		);
 
 		updateData(socket, { persistentUserId, userName, userId });
+		this.savePlayer(socket);
+		this.saveStats((sql, day) => sql.exec(
+			`INSERT INTO stats_days (day, max_online) VALUES (?, ?)
+			ON CONFLICT (day) DO UPDATE SET max_online = excluded.max_online WHERE excluded.max_online > max_online`,
+			day, this.getSockets().filter(({ data }) => data.persistentUserId).length
+		));
 		if (!userId) return;
 
 		// client reconnected, but the previous connection is not closed yet
@@ -194,8 +283,8 @@ export class Lobby extends DurableObject<Env> {
 		if (!enemy) return;
 		const enemyUserId = enemy.data.userId!;
 
-		updateData(socket, { inviteId: undefined });
-		updateData(enemy.socket, { inviteId: undefined });
+		updateData(socket, { inviteId: undefined, gameKind: 'friend' });
+		updateData(enemy.socket, { inviteId: undefined, gameKind: 'friend' });
 
 		const gameState: GameState = {
 			replayId: inviteId,
@@ -234,7 +323,8 @@ export class Lobby extends DurableObject<Env> {
 		}
 
 		// replayId and inviteId could be left from the previous game that was never started
-		updateData(socket, { userId: fromUserId, map, replayId: undefined, inviteId: undefined, probe: undefined });
+		updateData(socket, { userId: fromUserId, map, replayId: undefined, inviteId: undefined, probe: undefined, gameKind: undefined });
+		this.savePlayer(socket, 'searched');
 		this.findRandomEnemy(socket);
 
 	}
@@ -305,9 +395,18 @@ export class Lobby extends DurableObject<Env> {
 		};
 
 		for (const socket of [socket1, socket2]) {
-			updateData(socket, { map: undefined, replayId: undefined, probe: undefined });
+			updateData(socket, { map: undefined, replayId: undefined, probe: undefined, gameKind: undefined });
 			emit(socket, 'startGameResponse', gameState);
+			this.savePlayer(socket, 'played');
 		}
+
+		// one of the players could reconnect in the meantime and lose his gameKind
+		const gameKind = data1.gameKind || data2.gameKind || (whosTurn ? 'friend' : 'random');
+		const column = ({ random: 'random_games', friend: 'friend_games', replay: 'replays' } as const)[gameKind];
+		this.saveStats((sql, day) => sql.exec(
+			`INSERT INTO stats_days (day, ${column}) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET ${column} = ${column} + 1`,
+			day
+		));
 
 	}
 
@@ -348,8 +447,8 @@ export class Lobby extends DurableObject<Env> {
 		));
 		if (!enemy) return;
 
-		updateData(socket, { replayId: undefined });
-		updateData(enemy.socket, { replayId: undefined });
+		updateData(socket, { replayId: undefined, gameKind: 'replay' });
+		updateData(enemy.socket, { replayId: undefined, gameKind: 'replay' });
 		emit(socket, 'readyToReplayResponse', replayId, withUserId);
 		emit(enemy.socket, 'readyToReplayResponse', replayId, fromUserId);
 
@@ -357,9 +456,35 @@ export class Lobby extends DurableObject<Env> {
 
 }
 
+const isStatsPassword = async(request: Request, password: string): Promise<boolean> => {
+	const [type, credentials] = (request.headers.get('Authorization') || '').split(' ');
+	if (type !== 'Basic' || !credentials) return false;
+	let actual = '';
+	// user name is ignored
+	try { actual = atob(credentials).split(':').slice(1).join(':'); }
+	catch (e) { return false; }
+	const digest = (value: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+	return crypto.subtle.timingSafeEqual(await digest(actual), await digest(password));
+}
+
+const getStatsResponse = async(request: Request, env: Env): Promise<Response> => {
+	if (!env.STATS_PASSWORD) return new Response('STATS_PASSWORD is not set', { status: 503 });
+	if (!await isStatsPassword(request, env.STATS_PASSWORD)) {
+		return new Response('Password required', {
+			status: 401,
+			headers: { 'WWW-Authenticate': 'Basic realm="Naval Clash stats", charset="UTF-8"' }
+		});
+	}
+	return new Response(renderStatsPage(await env.LOBBY.getByName('lobby').getStats()), {
+		headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+	});
+}
+
 export default {
-	fetch(request, env) {
-		if (new URL(request.url).pathname !== Settings.webSocketPath) {
+	async fetch(request, env) {
+		const { pathname } = new URL(request.url);
+		if (pathname === `${Settings.webSocketPath}stats`) return getStatsResponse(request, env);
+		if (pathname !== Settings.webSocketPath) {
 			return new Response('Not found', { status: 404 });
 		}
 		if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {

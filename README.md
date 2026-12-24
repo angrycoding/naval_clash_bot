@@ -68,6 +68,15 @@ wrangler dev
 
 Now open http://localhost:3495/ in two tabs. If you run client using **yarn start**, it connects to the same port. While **wrangler dev** is running, you can check the protocol with **node test/e2e.mjs**, and **wrangler types** generates types for the editor. To publish everything run **wrangler deploy**, then give the resulting url to the [BotFather](https://t.me/BotFather).
 
+### Statistics
+
+Number of players and games per day is available on **/api/stats** page. It's protected with the password (user name could be anything), that you have to set once from the **cloudflare** folder, until then the page is turned off:
+
+```
+wrangler secret put STATS_PASSWORD
+```
+
+
 ## Setup from Telegram side
 
 Here is what you have to do in order to recreate something similar:
