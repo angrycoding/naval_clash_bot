@@ -1,11 +1,3 @@
-#  💜If you like my projects, you can support me.
-
-| Coin/Symbol | Network | Adress |
-|------|---------|--------|
-| Bitcoin (BTC) | BTC | 1LU7DtLiKkWe3aAXbhRhNAMUFdrapWuAHW |
-| Tether (USDT) | TRC20 | TK7f7TXozWVbkHxdArAJd2rELu725q1Ac5 |
-| Tether (USDT) | TON | UQDI4e7xm_B7O_REaYd5CoyEz1Ki08t0EPlUim022_K9B2xa |
-
 # Naval Clash Game - Telegram Mini App
 
 🎉🎉🎉 [**1st PLACE – $1,500**](https://t.me/contest/342) 🎉🎉🎉
@@ -149,3 +141,16 @@ that allows developer to lock screen orientation in either portrait or landscape
 
 But if you think that's already too small, then you're wrong, because it can get even smaller in case if you open your Mini App from bot's interface menu (cause then input bar will be added at bottom which is also takes additional space).
 
+
+## Support the project
+
+If you like the game, a star helps other people find it. You can also [sponsor me on GitHub](https://github.com/sponsors/angrycoding) ❤️ or donate in crypto:
+
+| Coin     | Network           | Address                                            |
+| -------- | ----------------- | -------------------------------------------------- |
+| **BTC**  | Bitcoin           | `bc1q9yqu9c3txnsc7jm485lpyn5a4fmjwz7p4ay8s8`       |
+| **ETH**  | Ethereum          | `0xdaA3D5D388A0E92FfaA76B72597F33e9D38E5783`       |
+| **USDT** | Ethereum (ERC-20) | `0xdaA3D5D388A0E92FfaA76B72597F33e9D38E5783`       |
+| **USDT** | TON               | `UQDQR5ZmeVGIUFZB0KB3BXJMso9G4ffAJt0zylQegt4F-cC1` |
+
+> ⚠️ Send each coin **only on the network listed**, or the funds may be lost. Please don't send NFTs.
