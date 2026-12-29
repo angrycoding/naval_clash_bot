@@ -5,6 +5,7 @@ import userLocale from './userLocale';
 import TelegramApi from './TelegramApi';
 import persistentUserId from './persistentUserId';
 import { getTempUserId } from './tempUserId';
+import Bot from './bot';
 
 declare const isProduction: boolean;
 
@@ -35,12 +36,17 @@ class Socket {
 	private listeners: {[event: string]: Set<(...args: any[]) => void>} = {};
 	private shotsQueue: any[][] = [];
 	private pendingRequest?: any[];
+	private bot = new Bot((event, ...args) => this.dispatch(event, args));
 
 	constructor() {
 		this.connect();
 		window.setInterval(this.ping, PING_INTERVAL_MS);
 		window.addEventListener('online', this.checkConnection);
 		document.addEventListener('visibilitychange', this.checkConnection);
+	}
+
+	private dispatch = (event: string, args: any[]) => {
+		this.listeners[event]?.forEach(listener => listener(...args));
 	}
 
 	private isOpen = () => this.socket?.readyState === WebSocket.OPEN;
@@ -79,7 +85,7 @@ class Socket {
 				return;
 			}
 			if (this.pendingRequest?.[0] === RESPONSE_TO_REQUEST[event]) this.pendingRequest = undefined;
-			this.listeners[event]?.forEach(listener => listener(...args));
+			this.dispatch(event, args);
 		}
 
 		socket.onclose = () => {
@@ -112,6 +118,13 @@ class Socket {
 	}
 
 	emit = <E extends keyof ClientToServerEvents>(event: E, ...args: Parameters<ClientToServerEvents[E]>) => {
+		if (this.bot.handle(event, args)) {
+			if (event !== 'startGameRequest') return;
+			// player is not waiting for the real enemy anymore
+			this.pendingRequest = undefined;
+			if (this.isOpen()) this.send(['botGameStarted']);
+			return;
+		}
 		const message = [event, ...args];
 		if (event !== 'shot') this.pendingRequest = message;
 		if (this.isOpen()) this.send(message);

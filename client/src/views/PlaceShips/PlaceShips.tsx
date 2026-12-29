@@ -16,6 +16,7 @@ import formatTime from '../../utils/formatTime';
 import styles from './PlaceShips.module.scss'
 import Map from '../../../../shared/Map';
 import DemoField from '../../components/DemoField/DemoField';
+import { BOT_USER_ID } from '../../utils/bot';
 
 
 
@@ -61,6 +62,10 @@ const PlaceShips = () => {
 
 	}
 
+	const playWithBot = () => {
+		socketIO.emit('startGameRequest', convertNewMapToOld(myRandomMap), myUserId, '', BOT_USER_ID, '');
+	}
+
 	const startGameResponse = (gameState: GameState) => {
 
 		for (const x in gameState.users) {
@@ -86,8 +91,15 @@ const PlaceShips = () => {
 		} field2={
 			
 			<DemoField reverseLegend={true}>
-				<div className={styles.text}>
-					<ThreeDots>{i18n('WAITING_ENEMY')}</ThreeDots>
+				<div className={styles.textWithButtons}>
+					<div>
+						<ThreeDots>{i18n('WAITING_ENEMY')}</ThreeDots>
+					</div>
+					<div>
+						<Button onClick={playWithBot}>
+							{i18n('PLAY_WITH_BOT')}
+						</Button>
+					</div>
 				</div>
 			</DemoField>
 
@@ -127,6 +139,13 @@ const PlaceShips = () => {
 							{i18n('READY_TO_PLAY')}
 						</Button>
 					</div>
+					{!enemyUserId && (
+						<div>
+							<Button onClick={playWithBot}>
+								{i18n('PLAY_WITH_BOT')}
+							</Button>
+						</div>
+					)}
 					<div>
 						<Button onClick={onGenerate}>
 							{i18n('CHANGE_LAYOUT')}

@@ -1,6 +1,6 @@
 export interface Stats {
 	online: number;
-	total: { players: number, games: number };
+	total: { players: number, games: number, botGames: number };
 	days: Array<{
 		day: string;
 		players: number;
@@ -10,6 +10,7 @@ export interface Stats {
 		randomGames: number;
 		friendGames: number;
 		replays: number;
+		botGames: number;
 		maxOnline: number;
 	}>;
 	countries: Array<{ country: string, players: number }>;
@@ -45,12 +46,13 @@ const renderStatsPage = ({ online, total, days, countries }: Stats) => `<!DOCTYP
 	<div class="totals">
 		<div><b>${online}</b>сейчас онлайн</div>
 		<div><b>${total.players}</b>игроков всего</div>
-		<div><b>${total.games}</b>партий всего</div>
+		<div><b>${total.games}</b>партий между людьми</div>
+		<div><b>${total.botGames}</b>партий с ботом</div>
 	</div>
 	<h2>Последние 30 дней</h2>
 	${days.length ? `<div class="scroll"><table>
-		<tr><th>День</th><th>Игроки</th><th>Новые</th><th>Партии<br>со случайным</th><th>Партии<br>с другом</th><th>Реванши</th><th>Не нашли<br>соперника</th><th>Максимум<br>онлайн</th></tr>
-		${days.map(d => `<tr><td>${d.day}</td><td>${d.players}</td><td>${d.newPlayers}</td><td>${d.randomGames}</td><td>${d.friendGames}</td><td>${d.replays}</td><td>${d.notMatched}</td><td>${d.maxOnline}</td></tr>`).join('')}
+		<tr><th>День</th><th>Игроки</th><th>Новые</th><th>Партии<br>со случайным</th><th>Партии<br>с другом</th><th>Реванши</th><th>Партии<br>с ботом</th><th>Не нашли<br>соперника</th><th>Максимум<br>онлайн</th></tr>
+		${days.map(d => `<tr><td>${d.day}</td><td>${d.players}</td><td>${d.newPlayers}</td><td>${d.randomGames}</td><td>${d.friendGames}</td><td>${d.replays}</td><td>${d.botGames}</td><td>${d.notMatched}</td><td>${d.maxOnline}</td></tr>`).join('')}
 	</table></div>` : '<p>Пока никто не заходил.</p>'}
 	${countries.length ? `<h2>Страны за 30 дней</h2><table>
 		${countries.map(c => `<tr><td>${getCountryName(c.country)}</td><td>${c.players}</td></tr>`).join('')}

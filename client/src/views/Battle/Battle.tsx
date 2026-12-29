@@ -49,7 +49,7 @@ const Battle = () => {
 		const shotResult = makeShot(myMap, index);
 		if (shotResult === ShotResult.HIT_SEA) {
 			playSound(miss);
-			setGameState({ whosTurn: myUserId })
+			setWaitingForNextTurn({ ...gameState, whosTurn: myUserId });
 		} else if (shotResult === ShotResult.GAME_OVER) {
 			playSound(hit1);
 			setWaitingForReplay(gameState);
@@ -65,7 +65,7 @@ const Battle = () => {
 		socketIO.emit('shot', myUserId, enemyUserId, index);
 		if (shotResult === ShotResult.HIT_SEA) {
 			playSound(miss);
-			setGameState({ whosTurn: enemyUserId })
+			setWaitingForNextTurn({ ...gameState, whosTurn: enemyUserId });
 		} else if (shotResult === ShotResult.GAME_OVER) {
 			playSound(hit1);
 			setWaitingForReplay(gameState);

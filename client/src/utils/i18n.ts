@@ -15,6 +15,8 @@ export const Messages = {
 
 	CHANGE_LAYOUT: ['Change layout', 'поменять расположение', 'змінити розташування'],
 	READY_TO_PLAY: ['I am Ready to play', 'Я готов к игре', 'Я готов до гри'],
+	PLAY_WITH_BOT: ['Play with the bot', 'Играть с ботом', 'Грати з ботом'],
+	BOT_NAME: ['Bot Boatswain', 'Бот Боцман', 'Бот Боцман'],
 	WITH_RANDOM_ENEMY: ['Play with whoever wants to join', 'Игра со случайным противником', 'Гра з випадковим супротивником'],
 	GAME_WITH: ['Enemy', 'Противник', 'Супротивник'],
 	WAITING_FOR: ['waiting', 'ждём', 'очікуємо'],

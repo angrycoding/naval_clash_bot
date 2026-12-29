@@ -139,6 +139,18 @@ await test('player who does not answer is skipped', async() => {
 	await a.close(); await b.close();
 });
 
+await test('player who started game with the bot is not matched', async() => {
+	const [a, b] = [await connect('a'), await connect('b')];
+	a.send('startGameRequest', MAP, a.userId, '', '', '');
+	await sleep(100);
+	a.send('botGameStarted');
+	await sleep(100);
+	b.send('startGameRequest', MAP, b.userId, '', '', '');
+	await sleep(500);
+	assert.equal(a.inbox.length + b.inbox.length, 0);
+	await a.close(); await b.close();
+});
+
 await test('garbage is ignored', async() => {
 	const a = await connect('a');
 	for (const message of ['', '{', 'null', '[]', '["shot"]', '["startGameRequest",{"x":1},"a"]', '["hasOwnProperty"]']) {

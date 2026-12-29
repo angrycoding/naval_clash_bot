@@ -113,6 +113,10 @@ export class Lobby extends DurableObject<Env> {
 			replays INTEGER NOT NULL DEFAULT 0,
 			max_online INTEGER NOT NULL DEFAULT 0
 		) WITHOUT ROWID`);
+		ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS stats_bot_games (
+			day TEXT PRIMARY KEY,
+			games INTEGER NOT NULL
+		) WITHOUT ROWID`);
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -141,6 +145,7 @@ export class Lobby extends DurableObject<Env> {
 		if (event === 'inviteRequest') this.onInviteRequest(socket, args);
 		else if (event === 'startGameRequest') this.onStartGameRequest(socket, args);
 		else if (event === 'iAmHere') this.onIAmHere(socket, args);
+		else if (event === 'botGameStarted') this.onBotGameStarted(socket);
 		else if (event === 'shot') this.onShot(socket, args);
 		else if (event === 'readyToReplayRequest') this.onReadyToReplayRequest(socket, args);
 
@@ -158,7 +163,8 @@ export class Lobby extends DurableObject<Env> {
 			online: this.getSockets().filter(({ data }) => data.persistentUserId).length,
 			total: {
 				players: sql.exec<{ n: number }>('SELECT COUNT(DISTINCT player) AS n FROM stats_players').one().n,
-				games: sql.exec<{ n: number }>('SELECT COALESCE(SUM(random_games + friend_games + replays), 0) AS n FROM stats_days').one().n
+				games: sql.exec<{ n: number }>('SELECT COALESCE(SUM(random_games + friend_games + replays), 0) AS n FROM stats_days').one().n,
+				botGames: sql.exec<{ n: number }>('SELECT COALESCE(SUM(games), 0) AS n FROM stats_bot_games').one().n
 			},
 			days: sql.exec<Stats['days'][number]>(`
 				WITH first_days AS (SELECT player, MIN(day) AS first_day FROM stats_players GROUP BY player)
@@ -170,10 +176,12 @@ export class Lobby extends DurableObject<Env> {
 					COALESCE(d.random_games, 0) AS randomGames,
 					COALESCE(d.friend_games, 0) AS friendGames,
 					COALESCE(d.replays, 0) AS replays,
+					COALESCE(b.games, 0) AS botGames,
 					COALESCE(d.max_online, 0) AS maxOnline
 				FROM stats_players p
 				JOIN first_days f ON f.player = p.player
 				LEFT JOIN stats_days d ON d.day = p.day
+				LEFT JOIN stats_bot_games b ON b.day = p.day
 				WHERE p.day >= ?
 				GROUP BY p.day ORDER BY p.day DESC
 			`, since).toArray(),
@@ -408,6 +416,18 @@ export class Lobby extends DurableObject<Env> {
 			day
 		));
 
+	}
+
+	// game itself is played on the client
+	private onBotGameStarted(socket: WebSocket) {
+		updateData(socket, {
+			map: undefined, replayId: undefined, inviteId: undefined, probe: undefined, gameKind: undefined
+		});
+		this.savePlayer(socket);
+		this.saveStats((sql, day) => sql.exec(
+			'INSERT INTO stats_bot_games (day, games) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET games = games + 1',
+			day
+		));
 	}
 
 	private onShot(socket: WebSocket, args: unknown[]) {
