@@ -6,6 +6,8 @@ const LOCALES = ['en', 'ru', 'uk', 'de', 'fi', 'nl'];
 
 export const Messages = {
 
+	SITE_TITLE: ['Naval Clash', 'Морской бой', 'Морський бій', 'Schiffe versenken', 'Laivanupotus', 'Zeeslag'],
+
 	ONE_HOUR: ['hour', 'час', 'година', 'Stunde', 'tunti', 'uur'],
 	TWO_HOURS: ['hours', 'часа', 'години', 'Stunden', 'tuntia', 'uur'],
 	FIVE_HOURS: ['hours', 'часов', 'годин', 'Stunden', 'tuntia', 'uur'],
