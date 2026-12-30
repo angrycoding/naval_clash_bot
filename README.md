@@ -25,6 +25,7 @@ Everything is written in TypeScript, except of the bot replies, and separated in
 - **cloudflare** - game server
 - **shared** - code and settings that are used by both of them
 - **serverless** - handlers that reply to the messages sent to the bot
+- **tests** - tests of the whole game in the emulated Telegram
 
 Before starting developing, make sure that you check out the repo first:
 
@@ -67,6 +68,18 @@ wrangler dev
 ```
 
 Now open http://localhost:3495/ in two tabs. If you run client using **yarn start**, it connects to the same port. While **wrangler dev** is running, you can check the protocol with **node test/e2e.mjs**, and **wrangler types** generates types for the editor. To publish everything run **wrangler deploy**, then give the resulting url to the [BotFather](https://t.me/BotFather).
+
+### Running the tests
+
+Two players play against each other in [Telegram Mini App emulator](https://github.com/angrycoding/telegram-mini-app-emulator): join by the link, fall asleep while waiting for the enemy, lose the connection in the middle of the game. Tests use client's production build and start **wrangler dev** by themselves:
+
+```
+cd client && yarn && yarn build
+cd ../tests
+npm install
+npx playwright install chromium
+npm test
+```
 
 ### Statistics
 

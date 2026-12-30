@@ -1,0 +1,15 @@
+{
+	"name": "naval-clash-tests",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "playwright test"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.66.1",
+		"telegram-mini-app-emulator": "^2.1.0"
+	}
+}
