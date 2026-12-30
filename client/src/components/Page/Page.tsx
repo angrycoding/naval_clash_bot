@@ -8,8 +8,11 @@ import generateGrid from '../../utils/generateGrid';
 const FIELD_CELLS = 11;
 const BOTH_FIELDS_CELLS = FIELD_CELLS * 2 + 1;
 
-// minimal space around the fields (both sides together)
-const MARGIN_CELLS = 0.5;
+// how many cells should fit into the screen along both fields and across them.
+// Fields are centered without the legend, so across there is almost a cell on both sides:
+// legend is in the middle of its cell, so small part of this cell can be outside of the screen
+const CELLS_ALONG = BOTH_FIELDS_CELLS + 0.5;
+const CELLS_ACROSS = 10 + 0.9 * 2;
 
 const PAGE_GRID_BG = generateGrid(1.2, '100%', theme.smallGridColor);
 
@@ -25,15 +28,16 @@ const Page = (props: { children: any }) => {
 		const update = () => {
 			const { clientWidth: width, clientHeight: height } = element;
 			const isPortrait = window.matchMedia('(orientation: portrait)').matches;
-			const columns = (isPortrait ? FIELD_CELLS : BOTH_FIELDS_CELLS);
-			const rows = (isPortrait ? BOTH_FIELDS_CELLS : FIELD_CELLS);
 			// whole number of the screen pixels, otherwise browser rounds background and fields differently
 			const ratio = (window.devicePixelRatio || 1);
 			const floor = (value: number) => Math.floor(value * ratio) / ratio;
-			const cell = floor(Math.min(width / (columns + MARGIN_CELLS), height / (rows + MARGIN_CELLS)));
+			const [ along, across ] = (isPortrait ? [height, width] : [width, height]);
+			const cell = floor(Math.min(along / CELLS_ALONG, across / CELLS_ACROSS));
+			const alongStart = `${floor((along - cell * BOTH_FIELDS_CELLS) / 2)}px`;
+			const acrossStart = `${floor((across - cell * 10) / 2) - cell}px`;
 			element.style.setProperty('--cell', `${cell}px`);
-			element.style.setProperty('--left', `${floor((width - cell * columns) / 2)}px`);
-			element.style.setProperty('--top', `${floor((height - cell * rows) / 2)}px`);
+			element.style.setProperty('--left', isPortrait ? acrossStart : alongStart);
+			element.style.setProperty('--top', isPortrait ? alongStart : acrossStart);
 		}
 
 		update();
