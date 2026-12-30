@@ -8,11 +8,13 @@ import generateGrid from '../../utils/generateGrid';
 const FIELD_CELLS = 11;
 const BOTH_FIELDS_CELLS = FIELD_CELLS * 2 + 1;
 
-// how many cells should fit into the screen along both fields and across them.
-// Fields are centered without the legend, so across there is almost a cell on both sides:
-// legend is in the middle of its cell, so small part of this cell can be outside of the screen
+// Optical alignment: legend is only on one side of the fields, so when the frame is exactly in the center
+// everything looks shifted to the legend. Move it a bit to the opposite side (in cells).
+const OPTICAL_SHIFT = 0.25;
+
+// how many cells should fit into the screen along both fields and across them
 const CELLS_ALONG = BOTH_FIELDS_CELLS + 0.5;
-const CELLS_ACROSS = 10 + 0.9 * 2;
+const CELLS_ACROSS = FIELD_CELLS + 0.5;
 
 const PAGE_GRID_BG = generateGrid(1.2, '100%', theme.smallGridColor);
 
@@ -34,7 +36,7 @@ const Page = (props: { children: any }) => {
 			const [ along, across ] = (isPortrait ? [height, width] : [width, height]);
 			const cell = floor(Math.min(along / CELLS_ALONG, across / CELLS_ACROSS));
 			const alongStart = `${floor((along - cell * BOTH_FIELDS_CELLS) / 2)}px`;
-			const acrossStart = `${floor((across - cell * 10) / 2) - cell}px`;
+			const acrossStart = `${floor((across - cell * 10) / 2 + cell * OPTICAL_SHIFT) - cell}px`;
 			element.style.setProperty('--cell', `${cell}px`);
 			element.style.setProperty('--left', isPortrait ? acrossStart : alongStart);
 			element.style.setProperty('--top', isPortrait ? alongStart : acrossStart);
