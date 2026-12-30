@@ -83,6 +83,33 @@ const Settings = {
 		"Штурман"
 	],
 
+	randomRanksDe: [
+		"Matrose",
+		"Schiffsjunge",
+		"Skipper",
+		"Kapitän",
+		"Bootsmann",
+		"Steuermann"
+	],
+
+	randomRanksFi: [
+		"Merimies",
+		"Laivapoika",
+		"Kippari",
+		"Kapteeni",
+		"Pursimies",
+		"Perämies"
+	],
+
+	randomRanksNl: [
+		"Matroos",
+		"Scheepsjongen",
+		"Schipper",
+		"Kapitein",
+		"Bootsman",
+		"Stuurman"
+	],
+
 }
 
 export default Settings;

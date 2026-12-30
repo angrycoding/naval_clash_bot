@@ -67,7 +67,14 @@ const getMap = (value: unknown): Map | undefined => {
 
 const getRandomUserName = (locale: string) => {
 	const names = (locale === 'ru' ? Settings.randomNamesRu : locale === 'uk' ? Settings.randomNamesUa : Settings.randomNamesEn);
-	const ranks = (locale === 'ru' ? Settings.randomRanksRu : locale === 'uk' ? Settings.randomRanksUa : Settings.randomRanksEn);
+	const ranks = (
+		locale === 'ru' ? Settings.randomRanksRu :
+		locale === 'uk' ? Settings.randomRanksUa :
+		locale === 'de' ? Settings.randomRanksDe :
+		locale === 'fi' ? Settings.randomRanksFi :
+		locale === 'nl' ? Settings.randomRanksNl :
+		Settings.randomRanksEn
+	);
 	return [names[getRandomInt(0, names.length - 1)], ranks[getRandomInt(0, ranks.length - 1)]].join(' ');
 }
 
