@@ -2,8 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
 	testMatch: '*.spec.js',
-	fullyParallel: true,
-	workers: 3,
+	// all tests use the same server, otherwise random players from different tests would be matched
+	workers: 1,
 	timeout: 45_000,
 	reporter: 'list',
 	use: { baseURL: 'http://localhost:3495' },

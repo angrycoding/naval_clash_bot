@@ -60,25 +60,31 @@ test('friends play by the link', async({ telegram }) => {
 });
 
 
-test('sleeping player is not matched until he wakes up', async({ telegram }) => {
-	const friend = await telegram.anotherUser({ id: 778 });
-	const sleepy = await open(telegram, 'Ivan');
-	const awake = await open(friend, 'Anna');
+// "silent": connection is dead, but server doesn't know about it and sees an open one, as often happens
+// when the phone is locked. Once enemy was matched with such player and started to play with nobody
+for (const [name, sleepMode] of [['closed', true], ['silent', 'silent']]) {
 
-	await ready(sleepy);
-	await expect(waiting(sleepy)).toBeVisible();
-	await telegram.minimize({ sleep: true });
+	test(`sleeping player is not matched until he wakes up (${name} connection)`, async({ telegram }) => {
+		const friend = await telegram.anotherUser({ id: 778 });
+		const sleepy = await open(telegram, 'Ivan');
+		const awake = await open(friend, 'Anna');
 
-	await ready(awake);
-	await expect(waiting(awake)).toBeVisible();
-	// server waits for the answer from the player for 3 seconds
-	await sleep(5000);
-	await expect(waiting(awake)).toBeVisible();
+		await ready(sleepy);
+		await expect(waiting(sleepy)).toBeVisible();
+		await telegram.minimize({ sleep: sleepMode });
 
-	await telegram.restore();
-	await expect(turn(sleepy)).toBeVisible({ timeout: 15_000 });
-	await expect(turn(awake)).toBeVisible();
-});
+		await ready(awake);
+		await expect(waiting(awake)).toBeVisible();
+		// server waits for the answer from the player for 3 seconds
+		await sleep(5000);
+		await expect(waiting(awake)).toBeVisible();
+
+		await telegram.restore();
+		await expect(turn(sleepy)).toBeVisible({ timeout: 15_000 });
+		await expect(turn(awake)).toBeVisible();
+	});
+
+}
 
 
 test('shot is delivered to the player who was offline', async({ telegram }) => {
