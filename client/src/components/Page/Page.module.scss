@@ -1,0 +1,19 @@
+.page {
+	position: absolute;
+	top: 0px;
+	left: 0px;
+	right: 0px;
+	bottom: 0px;
+	overflow: hidden;
+}
+
+.grid {
+	position: absolute;
+	top: 0px;
+	left: 0px;
+	right: 0px;
+	bottom: 0px;
+	background-size: var(--cell) var(--cell);
+	// center of the line is on the edge of the cell, same as in the field
+	background-position: calc(var(--left) - 0.6px) calc(var(--top) - 0.6px);
+}

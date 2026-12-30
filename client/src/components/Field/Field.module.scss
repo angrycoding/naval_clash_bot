@@ -1,7 +1,4 @@
 
-$padding: 3px;
-$letterSize: 1.5ch;
-
 $borderSize: 3px;
 
 $gridBorderRadius: 6px;
@@ -12,14 +9,11 @@ $shipBorderRadius: 3px;
 
 
 .outerWrapper {
-	max-width: 100cqmin;
-	min-width: 100cqmin;
-	min-height: 100cqmin;
-	max-height: 100cqmin;
+	width: calc(var(--cell) * 11);
+	height: calc(var(--cell) * 11);
 	font-size: 4cqmin;
 	display: flex;
 	flex-direction: column;
-	gap: $padding;
 }
 
 .innerWrapper {
@@ -29,34 +23,27 @@ $shipBorderRadius: 3px;
 
 .letters {
 	display: flex;
-	margin-left: calc($letterSize + $padding);
-	& > * {
-		flex: 1;
-		max-height: $letterSize;
-		min-height: $letterSize;
-		text-align: center;
-	}
+	margin-left: var(--cell);
 }
 
 
 .digits {
 	display: flex;
 	flex-direction: column;
-	margin-right: $padding;
-	& > * {
-		flex: 1;
-		max-width: $letterSize;
-		min-width: $letterSize;
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-	}
+}
+
+.letters > *, .digits > * {
+	width: var(--cell);
+	height: var(--cell);
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 
 .grid {
-	aspect-ratio: 1/1;
-	flex: 1;
+	width: calc(var(--cell) * 10);
+	height: calc(var(--cell) * 10);
 	display: flex;
 	flex-wrap: wrap;
 	background-color: white;
@@ -122,9 +109,6 @@ $shipBorderRadius: 3px;
 		transform: scaleX(-1);
 		.letters, .grid, .digits {
 			transform: scaleX(-1);
-		}
-		.digits > * {
-			justify-content: flex-start;
 		}
 	}
 }
