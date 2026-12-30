@@ -1,20 +1,17 @@
 const
 	Path = require('path'),
 	CSSO = require('csso'),
-	SVGO = require('svgo'),
+	{ optimize } = require('svgo'),
 	FS = require('fs/promises'),
 	Cheerio = require('cheerio'),
 	Crypto = require('crypto'),
 	Terser = require('terser').minify,
 	RecursiveReadDir = require('recursive-readdir')
 	
-var svgo = new SVGO({
-	plugins: [
-		{
-			cleanupIDs: false
-		}
-	]
-});
+const SVGO_PLUGINS = [{
+	name: 'preset-default',
+	params: { overrides: { cleanupIDs: false } }
+}];
 	
 	
 const endsWith = (file, endings) => {
@@ -72,7 +69,7 @@ const minifyCSS = (path) => new Promise(async(resolve) => {
 const minifySVG = (path) => new Promise(async(resolve) => {
 	const data = await FS.readFile(path, 'utf-8');
 	if (typeof data !== 'string' || !data.length) return resolve();
-	let result = (await svgo.optimize(data, {path: path})).data;
+	let result = optimize(data, { path, plugins: SVGO_PLUGINS }).data;
 	if (typeof result !== 'string') result = '';
 	if (!result.length || result.length >= data.length) return resolve();
 	console.info('[ COMPRESS ]', path, `${data.length}b -> ${result.length}b`);

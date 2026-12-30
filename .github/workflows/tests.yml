@@ -1,0 +1,58 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install
+        working-directory: client
+      - run: npm install
+        working-directory: tests
+
+      - name: Check types
+        run: |
+          (cd cloudflare && ../tests/node_modules/.bin/wrangler types)
+          client/node_modules/.bin/tsc --noEmit -p client
+          client/node_modules/.bin/tsc --noEmit -p cloudflare
+
+      - name: Build the client
+        run: npm run build
+        working-directory: client
+        env:
+          # otherwise lint warnings are treated as errors
+          CI: "false"
+
+      - name: Test the protocol
+        working-directory: cloudflare
+        run: |
+          ../tests/node_modules/.bin/wrangler dev &
+          curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:3495
+          node test/e2e.mjs
+          kill %1
+
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      - name: Test the game
+        run: npm test
+        working-directory: tests
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results
+          path: tests/test-results

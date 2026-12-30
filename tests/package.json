@@ -10,6 +10,7 @@
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.66.1",
-		"telegram-mini-app-emulator": "^2.1.0"
+		"telegram-mini-app-emulator": "^2.1.0",
+		"wrangler": "^4.92.0"
 	}
 }
