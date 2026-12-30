@@ -12,6 +12,7 @@ import { setGameState, useGameState } from '../../utils/useGameState';
 import Settings from '../../../../shared/Settings';
 import ShotResult from '../../../../shared/ShotResult';
 import { playSound } from '../../utils/playSound';
+import i18n from '../../utils/i18n';
 import getRandomInt from '../../../../shared/getRandomInt';
 
 import miss from './miss.mp3';
@@ -119,7 +120,10 @@ const Battle = () => {
 
 				if (freshMap) {
 					return <div className={styles.enemyName}>
-						{enemyName}
+						<div>{enemyName}</div>
+						<div className={styles.turn}>
+							{i18n(isMyTurn ? 'YOUR_TURN' : 'ENEMY_TURN')}
+						</div>
 					</div>
 				}
 				

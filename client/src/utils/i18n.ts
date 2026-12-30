@@ -22,6 +22,8 @@ export const Messages = {
 	BOT_NAME: ['Bot Boatswain', 'Бот Боцман', 'Бот Боцман', 'Bot Bootsmann', 'Botti Pursimies', 'Bot Bootsman'],
 	WITH_RANDOM_ENEMY: ['Play with whoever wants to join', 'Игра со случайным противником', 'Гра з випадковим супротивником', 'Spiel gegen einen zufälligen Gegner', 'Peli satunnaista vastustajaa vastaan', 'Spel tegen een willekeurige speler'],
 	GAME_WITH: ['Enemy', 'Противник', 'Супротивник', 'Gegner', 'Vastustaja', 'Tegenstander'],
+	YOUR_TURN: ['Your turn', 'Ваш ход', 'Ваш хід', 'Du bist dran', 'Sinun vuorosi', 'Jouw beurt'],
+	ENEMY_TURN: ['Enemy\'s turn', 'Ход противника', 'Хід супротивника', 'Gegner ist dran', 'Vastustajan vuoro', 'Beurt van tegenstander'],
 	WAITING_FOR: ['waiting', 'ждём', 'очікуємо', 'noch', 'odotetaan', 'nog'],
 	WAITING_ENEMY: ['Waiting enemy', 'Ждем противника', 'Очікуємо на супротивника', 'Warte auf Gegner', 'Odotetaan pelaajaa', 'Wachten op speler'],
 
