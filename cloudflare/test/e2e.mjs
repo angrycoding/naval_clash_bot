@@ -10,7 +10,7 @@ const MAP = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i, 4]));
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-const connect = async(name, { isDead = false, telegram } = {}) => {
+const connect = async(name, { isDead = false, telegram, openedBy } = {}) => {
 	const userId = `${name}-${RUN}`;
 	const socket = new WebSocket(URL);
 	const inbox = [];
@@ -21,7 +21,7 @@ const connect = async(name, { isDead = false, telegram } = {}) => {
 	};
 	await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
 	const send = (...message) => socket.send(JSON.stringify(message));
-	send('hello', { persistentUserId: `device-${name}-${RUN}`, userId, userName: name, locale: 'en', telegram });
+	send('hello', { persistentUserId: `device-${name}-${RUN}`, userId, userName: name, locale: 'en', telegram, openedBy });
 	return {
 		userId, socket, send, inbox,
 		next: async(event) => {
@@ -203,10 +203,30 @@ await test('statistics shows games and visits', async() => {
 	host.send('botGameStarted');
 	await check(`Host ${RUN}`, '>Бот<', 'Не дождался, играл с ботом');
 
+	// how players came to the game
+	const caller = await connect(`caller-${RUN}`, { openedBy: 'direct' });
+	await check(`caller-${RUN}`, 'Только зашёл', 'просто открыл');
+	caller.send('inviteRequest', caller.userId, `call-${RUN}`);
+	await check(`caller-${RUN}`, 'Позвал друга, тот не пришёл', 'просто открыл');
+	await (await connect(`guest-${RUN}`, { openedBy: 'direct' })).close();
+	const guest = await connect(`guest-${RUN}`, { openedBy: 'link' });
+	guest.send('inviteRequest', guest.userId, `nobody-${RUN}`);
+	row = await check(`guest-${RUN}`, 'Ждал друга, не дождался', 'по ссылке друга');
+	assert.ok(!row.includes('просто открыл'));
+	guest.send('inviteRequest', guest.userId, `call-${RUN}`);
+	await guest.next('inviteResponse');
+	const [game] = await caller.next('inviteResponse');
+	caller.send('startGameRequest', MAP, caller.userId, game.replayId, guest.userId, game.whosTurn);
+	guest.send('startGameRequest', MAP, guest.userId, game.replayId, caller.userId, game.whosTurn);
+	await guest.next('startGameResponse');
+	await check(`guest-${RUN}`, `caller-${RUN}`, 'Играл с другом', 'просто открыл', 'по ссылке друга');
+
+	// client that doesn't tell it yet
 	const solo = await connect(`solo-${RUN}`);
 	solo.send('botGameStarted');
 	await check(`solo-${RUN}`, '>Бот<', '>Играл с ботом<');
-	for (const player of [fan, browser, host, solo]) await player.close();
+	assert.ok(!(await getRow(`solo-${RUN}`)).includes('origin'));
+	for (const player of [fan, browser, host, caller, guest, solo]) await player.close();
 });
 
 process.exit(0);

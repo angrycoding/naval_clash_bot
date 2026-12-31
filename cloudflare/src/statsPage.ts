@@ -2,6 +2,9 @@ export const STATS_MAX_GAMES = 500;
 
 export type LogKind = 'visit' | 'search' | 'invite' | 'waitedThenBot' | 'bot' | 'random' | 'friend' | 'replay';
 
+// how the player has opened the game: link to the game with a friend, or just the game; empty if not known
+export type Origin = 'link' | 'direct' | '';
+
 export interface Stats {
 	online: number;
 	total: { players: number, games: number, botGames: number };
@@ -26,11 +29,13 @@ export interface Stats {
 		username1: string;
 		photoUrl1: string;
 		country1: string;
+		origin1: Origin;
 		// empty if there was no enemy
 		name2: string;
 		username2: string;
 		photoUrl2: string;
 		country2: string;
+		origin2: Origin;
 	}>;
 }
 
@@ -54,13 +59,24 @@ const LOG_KINDS: Record<LogKind, string> = {
 	replay: 'Реванш'
 };
 
-const renderPlayer = ({ name, username, photoUrl, country }: { name: string, username: string, photoUrl: string, country: string }) => `<div class="player">
+const ORIGINS: Record<Origin, string> = {
+	link: '🔗 по ссылке друга',
+	direct: 'просто открыл',
+	'': ''
+};
+
+const getAction = ({ kind, origin1 }: Stats['games'][number]) => (
+	// came not by the link, so pressed "invite a friend"
+	kind === 'invite' && origin1 === 'direct' ? 'Позвал друга, тот не пришёл' : LOG_KINDS[kind]
+);
+
+const renderPlayer = ({ name, username, photoUrl, country, origin }: { name: string, username: string, photoUrl: string, country: string, origin: Origin }) => `<div class="player">
 	<span class="photo">${escapeHtml([...(name || username || '?')][0])}${
 		photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''
 	}</span>
 	<span><bdi>${escapeHtml(name || 'Без имени')}</bdi>${
 		username ? `<br><a href="https://t.me/${escapeHtml(username)}" target="_blank" rel="noreferrer">@${escapeHtml(username)}</a>` : ''
-	}${country !== 'XX' ? `<br><small>${getCountryName(country)}</small>` : ''}</span>
+	}${country !== 'XX' ? `<br><small>${getCountryName(country)}</small>` : ''}${origin ? `<br><small class="origin">${ORIGINS[origin]}</small>` : ''}</span>
 </div>`;
 
 const renderStatsPage = ({ online, total, days, countries, games }: Stats) => `<!DOCTYPE html>
@@ -86,6 +102,7 @@ const renderStatsPage = ({ online, total, days, countries, games }: Stats) => `<
 		.games { max-height: 70vh; overflow-y: auto; } .games th, .games td { text-align: left; } small { opacity: .75; }
 		.narrow { display: none; }
 		@media (max-width: 500px) {
+			.origin { display: inline-block; max-width: 84px; white-space: normal; line-height: 1.2; }
 			.wide { display: none; } .narrow { display: block; max-width: 92px; white-space: normal; line-height: 1.2; }
 			.games table { width: 100%; } .games th, .games td { padding-right: 8px; font-size: 14px; } .games td:last-child { padding-right: 0; }
 			.games .player { gap: 6px; } .games .player bdi, .games .player a { display: inline-block; max-width: 84px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
@@ -109,17 +126,17 @@ const renderStatsPage = ({ online, total, days, countries, games }: Stats) => `<
 	</table></div>` : '<p>Пока никто не заходил.</p>'}
 	${games.length ? `<h2>Последние партии и заходы</h2><div class="scroll games"><table>
 		<tr><th>Когда</th><th>Игрок</th><th>Соперник</th><th class="wide">Что делал</th></tr>
-		${games.map(g => `<tr><td><time datetime="${new Date(g.time).toISOString()}">${new Date(g.time).toISOString().slice(0, 16).replace('T', ' ')}</time><small class="narrow">${LOG_KINDS[g.kind]}</small></td><td>${
-			renderPlayer({ name: g.name1, username: g.username1, photoUrl: g.photoUrl1, country: g.country1 })
+		${games.map(g => `<tr><td><time datetime="${new Date(g.time).toISOString()}">${new Date(g.time).toISOString().slice(0, 16).replace('T', ' ')}</time><small class="narrow">${getAction(g)}</small></td><td>${
+			renderPlayer({ name: g.name1, username: g.username1, photoUrl: g.photoUrl1, country: g.country1, origin: g.origin1 })
 		}</td><td>${
-			g.name2 ? renderPlayer({ name: g.name2, username: g.username2, photoUrl: g.photoUrl2, country: g.country2 }) :
+			g.name2 ? renderPlayer({ name: g.name2, username: g.username2, photoUrl: g.photoUrl2, country: g.country2, origin: g.origin2 }) :
 			['bot', 'waitedThenBot'].includes(g.kind) ? '<div class="player"><span class="photo">🤖</span><span>Бот</span></div>' : '—'
-		}</td><td class="wide">${LOG_KINDS[g.kind]}</td></tr>`).join('')}
+		}</td><td class="wide">${getAction(g)}</td></tr>`).join('')}
 	</table></div>` : ''}
 	${countries.length ? `<h2>Страны за 30 дней</h2><table>
 		${countries.map(c => `<tr><td>${getCountryName(c.country)}</td><td>${c.players}</td></tr>`).join('')}
 	</table>` : ''}
-	<p>В списке до ${STATS_MAX_GAMES} последних записей, время местное. Если человек ещё в игре, запись может поменяться. Ник без @ и фото может быть случайным: так игра называет тех, кто зашёл через браузер.</p>
+	<p>В списке до ${STATS_MAX_GAMES} последних записей, время местное. Если человек ещё в игре, запись может поменяться. «По ссылке друга» — открыл ссылку на игру с другом, в том числе созданную ботом; её мог открыть и сам отправитель. Ник без @ и фото может быть случайным: так игра называет тех, кто зашёл через браузер.</p>
 	<p>Дни считаются по UTC. Игрок — это один браузер или одно приложение Telegram, а не человек. Страна определяется по IP, поэтому с VPN она будет другой.</p>
 	<script>
 		for (const time of document.querySelectorAll('time')) {

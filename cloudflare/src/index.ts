@@ -4,7 +4,7 @@ import ServerToClientEvents from '../../shared/ServerToClientEvents';
 import getRandomInt from '../../shared/getRandomInt';
 import GameState, { GameStatus } from '../../shared/GameState';
 import Map from '../../shared/Map';
-import renderStatsPage, { LogKind, STATS_MAX_GAMES, Stats } from './statsPage';
+import renderStatsPage, { LogKind, Origin, STATS_MAX_GAMES, Stats } from './statsPage';
 
 interface Env {
 	LOBBY: DurableObjectNamespace<Lobby>;
@@ -21,6 +21,7 @@ interface SocketData {
 	gameKind?: 'friend' | 'replay';
 	persistentUserId?: string;
 	userName?: string;
+	origin?: Origin;
 	userId?: string;
 	replayId?: string;
 	inviteId?: string;
@@ -167,8 +168,15 @@ export class Lobby extends DurableObject<Env> {
 			country1 TEXT NOT NULL,
 			player2 TEXT NOT NULL DEFAULT '',
 			name2 TEXT NOT NULL DEFAULT '',
-			country2 TEXT NOT NULL DEFAULT ''
+			country2 TEXT NOT NULL DEFAULT '',
+			origin1 TEXT NOT NULL DEFAULT '',
+			origin2 TEXT NOT NULL DEFAULT ''
 		)`);
+		// table could be created before these columns were added
+		if (!ctx.storage.sql.exec('SELECT * FROM stats_games LIMIT 0').columnNames.includes('origin1')) {
+			ctx.storage.sql.exec("ALTER TABLE stats_games ADD COLUMN origin1 TEXT NOT NULL DEFAULT ''");
+			ctx.storage.sql.exec("ALTER TABLE stats_games ADD COLUMN origin2 TEXT NOT NULL DEFAULT ''");
+		}
 		ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS stats_games_player1 ON stats_games (player1)');
 		ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS stats_games_player2 ON stats_games (player2)');
 	}
@@ -245,7 +253,7 @@ export class Lobby extends DurableObject<Env> {
 			`, since).toArray(),
 			games: sql.exec<Stats['games'][number]>(`
 				SELECT
-					g.time AS time, g.kind AS kind,
+					g.time AS time, g.kind AS kind, g.origin1 AS origin1, g.origin2 AS origin2,
 					COALESCE(NULLIF(t1.name, ''), g.name1) AS name1, g.country1 AS country1,
 					COALESCE(t1.username, '') AS username1, COALESCE(t1.photo_url, '') AS photoUrl1,
 					COALESCE(NULLIF(t2.name, ''), g.name2) AS name2, g.country2 AS country2,
@@ -293,10 +301,10 @@ export class Lobby extends DurableObject<Env> {
 
 	private addToLog(sql: SqlStorage, kind: LogKind, ...sockets: WebSocket[]) {
 		const players = sockets.flatMap(socket => {
-			const { userName, country } = getData(socket);
-			return [this.getStatsPlayer(socket), userName || '', country || 'XX'];
+			const { userName, country, origin } = getData(socket);
+			return [this.getStatsPlayer(socket), userName || '', country || 'XX', origin || ''];
 		});
-		const columns = ['player1', 'name1', 'country1', 'player2', 'name2', 'country2'].slice(0, players.length);
+		const columns = ['player1', 'name1', 'country1', 'origin1', 'player2', 'name2', 'country2', 'origin2'].slice(0, players.length);
 		sql.exec(
 			`INSERT INTO stats_games (time, kind, ${columns.join(', ')}) VALUES (?, ?${', ?'.repeat(columns.length)})`,
 			Date.now(), kind, ...players
@@ -313,7 +321,10 @@ export class Lobby extends DurableObject<Env> {
 				UNION ALL SELECT 1 FROM stats_games WHERE player2 = ? AND time >= ? LIMIT 1`,
 				player, since, player, since
 			).toArray().length;
-			if (!isKnown) this.addToLog(sql, 'visit', socket);
+			if (!isKnown) return this.addToLog(sql, 'visit', socket);
+			// opened the game, and then the link from a friend
+			const visit = getData(socket).origin === 'link' && this.getUnfinishedVisit(sql, player);
+			if (visit) sql.exec("UPDATE stats_games SET origin1 = 'link' WHERE id = ? AND origin1 <> 'link'", visit.id);
 		});
 	}
 
@@ -386,7 +397,8 @@ export class Lobby extends DurableObject<Env> {
 			getRandomUserName(getNonEmptyString(auth?.locale).toLowerCase())
 		);
 
-		updateData(socket, { persistentUserId, userName, userId });
+		const origin = (['link', 'direct'] as const).find(origin => origin === auth?.openedBy);
+		updateData(socket, { persistentUserId, userName, userId, origin });
 		this.savePlayer(socket);
 		const telegramProfile = getTelegramProfile(auth?.telegram);
 		if (telegramProfile) this.saveTelegramProfile(socket, telegramProfile);

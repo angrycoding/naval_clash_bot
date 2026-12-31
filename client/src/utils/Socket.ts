@@ -5,6 +5,7 @@ import userLocale from './userLocale';
 import TelegramApi from './TelegramApi';
 import persistentUserId from './persistentUserId';
 import { getTempUserId } from './tempUserId';
+import inviteId from './inviteId';
 import Bot from './bot';
 
 declare const isProduction: boolean;
@@ -67,6 +68,8 @@ class Socket {
 				userId: getTempUserId(),
 				userName: TelegramApi.getFirstName() || new URLSearchParams(window.location.search).get('name'),
 				telegram: TelegramApi.getProfile(),
+				// only for statistics: link to the game with a friend, or just the game
+				openedBy: inviteId ? 'link' : 'direct'
 			}]);
 			// user id is changed when the game is over, so skip requests from the previous game
 			if (this.pendingRequest?.includes(getTempUserId())) this.send(this.pendingRequest);
