@@ -16,7 +16,7 @@ const open = (telegram, name, startParam) => telegram.open('/', {
 });
 
 const ready = (app) => app.getByText('I am Ready to play').click();
-const waiting = (app) => app.getByText('Waiting enemy');
+const waiting = (app) => app.getByText('Waiting for opponent');
 const turn = (app) => app.getByText(new RegExp(`^(${MY_TURN}|${ENEMY_TURN})$`));
 
 // two players that joined by the same link and started the game
@@ -99,4 +99,40 @@ test('shot is delivered to the player who was offline', async({ telegram }) => {
 
 	await enemy.telegram.setOffline(false);
 	await expect(turn(enemy.app)).toHaveText(MY_TURN, { timeout: 15_000 });
+});
+
+
+test('friend is invited from the waiting screen', async({ telegram }) => {
+	const getShips = (app) => app.locator('svg path').first().getAttribute('d');
+
+	const ivan = await open(telegram, 'Ivan');
+	await ready(ivan);
+	await expect(waiting(ivan)).toBeVisible();
+	const ships = await getShips(ivan);
+	await ivan.getByText('Invite a friend').click();
+	await expect(ivan.getByText('Waiting for a friend')).toBeVisible();
+
+	const [ event ] = await telegram.events('web_app_open_tg_link');
+	const shareUrl = new URL(event.data.path_full, 'https://t.me');
+	const { searchParams } = new URL(shareUrl.searchParams.get('url'));
+
+	// invited friend is not the same as somebody who wants to play with whoever
+	const stranger = await telegram.anotherUser({ id: 779 });
+	const strangerApp = await open(stranger, 'Stranger');
+	await ready(strangerApp);
+	await sleep(4000);
+	await expect(waiting(strangerApp)).toBeVisible();
+
+	const friend = await telegram.anotherUser({ id: 777 });
+	const anna = await open(friend, 'Anna', searchParams.get('startapp'));
+	await expect(ivan.getByText('Anna')).toBeVisible();
+	await expect(anna.getByText('Ivan')).toBeVisible();
+	// ships are where the player has placed them
+	expect(await getShips(ivan)).toBe(ships);
+
+	await ready(ivan);
+	await ready(anna);
+	await expect(turn(ivan)).toBeVisible();
+	await expect(turn(anna)).toBeVisible();
+	await expect(waiting(strangerApp)).toBeVisible();
 });

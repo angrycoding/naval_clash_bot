@@ -1,6 +1,7 @@
 import EventEmitter from "events";
 
-declare const Telegram: any;
+// it's not defined if the script from telegram.org is not available
+const Telegram = (window as any).Telegram;
 
 declare interface TelegramApiClass {
     on(event: 'onBackButtonClicked', listener: () => void): this;
@@ -44,6 +45,13 @@ class TelegramApiClass extends EventEmitter {
 		catch (e) {}
 		resolve(confirm(message));
 	})
+
+	// opens the list of chats, so the player could choose where to send the link
+	share = (url: string, text: string) => {
+		const query = `url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+		try { Telegram?.WebApp?.openTelegramLink(`https://t.me/share/url?${query}`) }
+		catch (e) {}
+	}
 
 	getStartParam = (): string => {
 		const result = Telegram?.WebApp?.initDataUnsafe?.start_param;

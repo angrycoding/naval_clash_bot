@@ -384,7 +384,8 @@ export class Lobby extends DurableObject<Env> {
 		const inviteId = getId(args[1]);
 		if (!fromUserId || !inviteId) return;
 
-		updateData(socket, { userId: fromUserId, inviteId });
+		// player could wait for the random enemy before, and shouldn't be matched with him anymore
+		updateData(socket, { userId: fromUserId, inviteId, map: undefined, replayId: undefined, probe: undefined });
 
 		const enemy = this.findEnemy(socket, data => (
 			Boolean(data.userId) &&

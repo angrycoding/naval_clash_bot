@@ -17,6 +17,7 @@ import styles from './PlaceShips.module.scss'
 import Map from '../../../../shared/Map';
 import DemoField from '../../components/DemoField/DemoField';
 import { BOT_USER_ID } from '../../utils/bot';
+import { createInviteId, sendInvite } from '../../utils/inviteFriend';
 
 
 
@@ -25,6 +26,8 @@ const PlaceShips = () => {
 	const myUserId = getTempUserId();
 	const gameState = useGameState();
 	const [ myRandomMap, setMyRandomMap ] = useState<Map>(generateMap);
+	const [ inviteId, setInviteId ] = useState('');
+	const [ isLinkCopied, setIsLinkCopied ] = useState(false);
 
 	const users = (gameState.users || {});
 	const enemyUserId = Object.keys(users).find(k => k !== myUserId) || '';
@@ -62,6 +65,19 @@ const PlaceShips = () => {
 
 	}
 
+	const inviteFriend = async() => {
+		const id = (inviteId || createInviteId());
+		setInviteId(id);
+		// from now on server doesn't match this player with the random ones
+		if (!inviteId) socketIO.emit('inviteRequest', myUserId, id);
+		setIsLinkCopied(await sendInvite(id));
+	}
+
+	const findRandomEnemy = () => {
+		setInviteId('');
+		startGameRequest();
+	}
+
 	const playWithBot = () => {
 		socketIO.emit('startGameRequest', convertNewMapToOld(myRandomMap), myUserId, '', BOT_USER_ID, '');
 	}
@@ -84,7 +100,22 @@ const PlaceShips = () => {
 		return () => { socketIO.off('startGameResponse', startGameResponse) }
 	}, []);
 
-	// waiting for random user to join
+	useEffect(() => {
+		if (!inviteId) return;
+		// friend has joined, now both players have to confirm that they are ready
+		const inviteResponse = (gameState: GameState) => {
+			if (gameState.replayId !== inviteId || !gameState.users[myUserId]) return;
+			setInviteId('');
+			setGameState({
+				...gameState,
+				watchDog: Date.now() + (Settings.waitForPlayP2PS * 1000)
+			});
+		}
+		socketIO.on('inviteResponse', inviteResponse);
+		return () => { socketIO.off('inviteResponse', inviteResponse) }
+	}, [inviteId, myUserId]);
+
+	// waiting for random user or for the friend to join
 	if (iConfirm && !enemyUserId) {
 		return <Layout field1={
 			<Field map={myRandomMap}><Modal></Modal></Field>
@@ -93,9 +124,16 @@ const PlaceShips = () => {
 			<DemoField reverseLegend={true}>
 				<div className={styles.textWithButtons}>
 					<div>
-						<ThreeDots>{i18n('WAITING_ENEMY')}</ThreeDots>
+						<ThreeDots>{i18n(inviteId ? 'WAITING_FRIEND' : 'WAITING_ENEMY')}</ThreeDots>
+						{inviteId && isLinkCopied && <div className={styles.hint}>{i18n('LINK_COPIED')}</div>}
 					</div>
 					<div>
+						<Button onClick={inviteFriend}>
+							{i18n(inviteId ? 'INVITE_AGAIN' : 'INVITE_FRIEND')}
+						</Button>
+						{inviteId && <Button onClick={findRandomEnemy}>
+							{i18n('RANDOM_ENEMY')}
+						</Button>}
 						<Button onClick={playWithBot}>
 							{i18n('PLAY_WITH_BOT')}
 						</Button>

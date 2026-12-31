@@ -2,6 +2,7 @@ const Settings = {
 
 	// various frontend settings
 	siteTitle: "Naval Clash",
+	telegramPlayUrl: "https://t.me/naval_clash_bot/play",
 	theme_color: "#517DA2",
 	CACHE_NAME: "naval_clash_bot",
 

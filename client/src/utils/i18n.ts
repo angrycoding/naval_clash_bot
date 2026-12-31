@@ -27,7 +27,14 @@ export const Messages = {
 	YOUR_TURN: ['Your turn', 'Ваш ход', 'Ваш хід', 'Du bist dran', 'Sinun vuorosi', 'Jouw beurt'],
 	ENEMY_TURN: ['Enemy\'s turn', 'Ход противника', 'Хід супротивника', 'Gegner ist dran', 'Vastustajan vuoro', 'Beurt van tegenstander'],
 	WAITING_FOR: ['waiting', 'ждём', 'очікуємо', 'noch', 'odotetaan', 'nog'],
-	WAITING_ENEMY: ['Waiting enemy', 'Ждем противника', 'Очікуємо на супротивника', 'Warte auf Gegner', 'Odotetaan pelaajaa', 'Wachten op speler'],
+	WAITING_ENEMY: ['Waiting for opponent', 'Ждем противника', 'Чекаємо суперника', 'Warte auf Gegner', 'Odotetaan pelaajaa', 'Wachten op speler'],
+
+	WAITING_FRIEND: ['Waiting for a friend', 'Ждем друга', 'Очікуємо на друга', 'Warte auf Freund', 'Odotetaan kaveria', 'Wachten op je vriend'],
+	INVITE_FRIEND: ['Invite a friend', 'Позвать друга', 'Покликати друга', 'Freund einladen', 'Kutsu kaveri', 'Vriend uitnodigen'],
+	INVITE_AGAIN: ['Send the link again', 'Отправить ещё раз', 'Надіслати ще раз', 'Link erneut senden', 'Lähetä linkki uudelleen', 'Link opnieuw sturen'],
+	RANDOM_ENEMY: ['Random opponent', 'Случайный противник', 'Випадковий супротивник', 'Zufälliger Gegner', 'Satunnainen vastustaja', 'Willekeurige speler'],
+	LINK_COPIED: ['Link is copied', 'Ссылка скопирована', 'Посилання скопійовано', 'Link ist kopiert', 'Linkki on kopioitu', 'Link is gekopieerd'],
+	INVITE_TEXT: ['Let\'s play Battleship!', 'Сыграем в морской бой?', 'Зіграємо в морський бій?', 'Spielen wir Schiffe versenken?', 'Pelataanko laivanupotusta?', 'Zullen we zeeslag spelen?'],
 
 	YOU_WIN: ['You win!', 'Вы выиграли!', 'Ви перемогли!', 'Du hast gewonnen!', 'Voitit!', 'Je hebt gewonnen!'],
 	YOU_LOSE: ['You lose!', 'Вы проиграли!', 'Ви програли!', 'Du hast verloren!', 'Hävisit!', 'Je hebt verloren!'],
