@@ -10,8 +10,9 @@ import c1 from './c1.png';
 import c2 from './c2.png';
 import c3 from './c3.png';
 
+import { Frame, Ships } from '../Sketch/Sketch';
 import generateGrid from '../../utils/generateGrid';
-import { indexOffset, isHitShip, isSea, isShip } from '../../../../shared/mapUtils';
+import { isHitShip, isSea, isShip } from '../../../../shared/mapUtils';
 import Map from '../../../../shared/Map';
 import userLocale from '../../utils/userLocale';
 
@@ -34,8 +35,9 @@ const MISSES = [h1, h2];
 
 const SeaCell = React.memo(() => (
 	<div style={{
-		// transform: `rotate(${getRandomInt(0, 3) * 90 + getRandomInt(-10, 10)}deg)`,
-		'--maskSize': `${getRandomInt(80, 90)}%`,
+		// hatching keeps its direction, as if it was made by the same hand
+		transform: `rotate(${getRandomInt(0, 1) * 180 + getRandomInt(-14, 14)}deg) scale(${getRandomInt(85, 115) / 100}, ${getRandomInt(85, 115) / 100})`,
+		'--maskSize': `${getRandomInt(75, 92)}%`,
 		'--maskImage': `url("${MISSES[getRandomInt(0, MISSES.length - 1)]}")`
 	} as CSSProperties} />
 ));
@@ -70,6 +72,8 @@ interface Props {
 
 class Field extends React.Component<Props> {
 
+	private seed = getRandomInt(0, 1000000);
+
 	onHit = (index: number) => {
 		this.props?.onHit?.(index);
 	}
@@ -83,8 +87,7 @@ class Field extends React.Component<Props> {
 		return <div className={clsx(
 			className,
 			styles.outerWrapper,
-			reverseLegend && styles.reverseLegend,
-			hideAliveShips && styles.hideAliveShips
+			reverseLegend && styles.reverseLegend
 		)} style={{
 			...(style),
 			'--background': background
@@ -122,32 +125,11 @@ class Field extends React.Component<Props> {
 
 
 							const isHit = isHitShip(entity);
-							const leftObject = (hideAliveShips ? isHitShip : isShip)(map[indexOffset(index, -1, 0)]);
-							const rightObject = (hideAliveShips ? isHitShip : isShip)(map[indexOffset(index, 1, 0)]);
-							const topObject = (hideAliveShips ? isHitShip : isShip)(map[indexOffset(index, 0, -1)]);
-							const bottomObject = (hideAliveShips ? isHitShip : isShip)(map[indexOffset(index, 0, 1)]);
-
-							const isSquare = Boolean(!leftObject && !rightObject && !topObject && !bottomObject);
-							const isVerStart = Boolean(!leftObject && !rightObject && !topObject && bottomObject);
-							const isVerEnd = Boolean(!leftObject && !rightObject && topObject && !bottomObject);
-							const isVerCenter = Boolean(!leftObject && !rightObject && topObject && bottomObject);
-							const isHorStart = Boolean(!leftObject && rightObject && !topObject && !bottomObject);
-							const isHorEnd = Boolean(leftObject && !rightObject && !topObject && !bottomObject);
-							const isHorCenter = Boolean(leftObject && rightObject && !topObject && !bottomObject);
-
 
 							return (
 								<div key={index}
 									onClick={isHit ? undefined : () => this.onHit(index)}
-									className={clsx(
-										isSquare && [styles.ship, styles.one, isHit && styles.hit],
-										isVerStart && [styles.ship, styles.verStart, isHit && styles.hit],
-										isVerEnd && [styles.ship, styles.verEnd, isHit && styles.hit],
-										isHorStart && [styles.ship, styles.horStart, isHit && styles.hit],
-										isHorEnd && [styles.ship, styles.horEnd, isHit && styles.hit],
-										isVerCenter && [styles.ship, styles.verCenter, isHit && styles.hit],
-										isHorCenter && [styles.ship, styles.horCenter, isHit && styles.hit]
-									)}
+									className={clsx(styles.ship, isHit && styles.hit)}
 								>
 									<CellHit />
 								</div>
@@ -158,6 +140,14 @@ class Field extends React.Component<Props> {
 						return <div key={index} onClick={() => this.onHit(index)} />
 
 					})}
+
+					<Ships
+						seed={this.seed}
+						className={styles.sketch}
+						isShip={index => (hideAliveShips ? isHitShip : isShip)(map[index])}
+					/>
+
+					<Frame seed={this.seed} className={clsx(styles.sketch, styles.frame)} />
 
 					<div className={styles.status}>
 						<div>{children}</div>
