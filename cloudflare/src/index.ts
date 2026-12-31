@@ -4,7 +4,7 @@ import ServerToClientEvents from '../../shared/ServerToClientEvents';
 import getRandomInt from '../../shared/getRandomInt';
 import GameState, { GameStatus } from '../../shared/GameState';
 import Map from '../../shared/Map';
-import renderStatsPage, { STATS_MAX_GAMES, Stats } from './statsPage';
+import renderStatsPage, { LogKind, STATS_MAX_GAMES, Stats } from './statsPage';
 
 interface Env {
 	LOBBY: DurableObjectNamespace<Lobby>;
@@ -46,7 +46,9 @@ const STALE_SOCKET_MS = 1000 * 100;
 const PROBE_TIMEOUT_MS = 1000 * 3;
 
 const STATS_DAYS = 30;
-const STATS_MAX_TELEGRAM_PLAYERS = 200;
+
+// everything that player does during this time belongs to the same visit
+const VISIT_TTL_MS = 1000 * 60 * 30;
 
 const getDay = (time = Date.now()) => new Date(time).toISOString().slice(0, 10);
 
@@ -155,7 +157,7 @@ export class Lobby extends DurableObject<Env> {
 			username TEXT NOT NULL,
 			photo_url TEXT NOT NULL
 		) WITHOUT ROWID`);
-		// player2 is empty in games with the bot
+		// not only games: also those who came and didn't play, player2 is empty if there was no enemy
 		ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS stats_games (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			time INTEGER NOT NULL,
@@ -167,6 +169,8 @@ export class Lobby extends DurableObject<Env> {
 			name2 TEXT NOT NULL DEFAULT '',
 			country2 TEXT NOT NULL DEFAULT ''
 		)`);
+		ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS stats_games_player1 ON stats_games (player1)');
+		ctx.storage.sql.exec('CREATE INDEX IF NOT EXISTS stats_games_player2 ON stats_games (player2)');
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -239,16 +243,6 @@ export class Lobby extends DurableObject<Env> {
 				SELECT country, COUNT(DISTINCT player) AS players FROM stats_players
 				WHERE day >= ? GROUP BY country ORDER BY players DESC, country
 			`, since).toArray(),
-			// The same person could play from the phone and from the computer.
-			// SQLite takes other columns from the row that has MAX(day)
-			telegramPlayers: sql.exec<Stats['telegramPlayers'][number]>(`
-				SELECT
-					t.name AS name, t.username AS username, t.photo_url AS photoUrl, p.country AS country,
-					COUNT(DISTINCT p.day) AS days, MAX(p.day) AS lastDay
-				FROM stats_telegram t JOIN stats_players p ON p.player = t.player
-				WHERE p.day >= ?
-				GROUP BY t.telegram_id ORDER BY lastDay DESC, days DESC, name LIMIT ?
-			`, since, STATS_MAX_TELEGRAM_PLAYERS).toArray(),
 			games: sql.exec<Stats['games'][number]>(`
 				SELECT
 					g.time AS time, g.kind AS kind,
@@ -287,17 +281,60 @@ export class Lobby extends DurableObject<Env> {
 		));
 	}
 
+	// Visit is one row in the log, that is changed when the player does something.
+	// Row that is not a game yet, because the player didn't find the enemy.
+	private getUnfinishedVisit(sql: SqlStorage, player: string) {
+		return sql.exec<{ id: number, kind: string }>(
+			`SELECT id, kind FROM stats_games WHERE player1 = ? AND kind IN ('visit', 'search', 'invite') AND time >= ?
+			ORDER BY id DESC LIMIT 1`,
+			player, Date.now() - VISIT_TTL_MS
+		).toArray()[0];
+	}
+
+	private addToLog(sql: SqlStorage, kind: LogKind, ...sockets: WebSocket[]) {
+		const players = sockets.flatMap(socket => {
+			const { userName, country } = getData(socket);
+			return [this.getStatsPlayer(socket), userName || '', country || 'XX'];
+		});
+		const columns = ['player1', 'name1', 'country1', 'player2', 'name2', 'country2'].slice(0, players.length);
+		sql.exec(
+			`INSERT INTO stats_games (time, kind, ${columns.join(', ')}) VALUES (?, ?${', ?'.repeat(columns.length)})`,
+			Date.now(), kind, ...players
+		);
+	}
+
+	private saveVisit(socket: WebSocket) {
+		this.saveStats(sql => {
+			// client says hello every time when connection is restored
+			const player = this.getStatsPlayer(socket);
+			const since = Date.now() - VISIT_TTL_MS;
+			const isKnown = sql.exec(
+				`SELECT 1 FROM stats_games WHERE player1 = ? AND time >= ?
+				UNION ALL SELECT 1 FROM stats_games WHERE player2 = ? AND time >= ? LIMIT 1`,
+				player, since, player, since
+			).toArray().length;
+			if (!isKnown) this.addToLog(sql, 'visit', socket);
+		});
+	}
+
+	private saveWaiting(socket: WebSocket, kind: 'search' | 'invite') {
+		this.saveStats(sql => {
+			const visit = this.getUnfinishedVisit(sql, this.getStatsPlayer(socket));
+			if (!visit) this.addToLog(sql, kind, socket);
+			else if (visit.kind !== kind) sql.exec('UPDATE stats_games SET kind = ? WHERE id = ?', kind, visit.id);
+		});
+	}
+
 	private saveGame(kind: 'random' | 'friend' | 'replay' | 'bot', ...sockets: WebSocket[]) {
 		this.saveStats(sql => {
-			const players = sockets.flatMap(socket => {
-				const { userName, country } = getData(socket);
-				return [this.getStatsPlayer(socket), userName || '', country || 'XX'];
-			});
-			const columns = ['player1', 'name1', 'country1', 'player2', 'name2', 'country2'].slice(0, players.length);
-			sql.exec(
-				`INSERT INTO stats_games (time, kind, ${columns.join(', ')}) VALUES (?, ?${', ?'.repeat(columns.length)})`,
-				Date.now(), kind, ...players
-			);
+			let hasWaited = false;
+			for (const socket of sockets) {
+				const visit = this.getUnfinishedVisit(sql, this.getStatsPlayer(socket));
+				if (!visit) continue;
+				hasWaited = (hasWaited || visit.kind !== 'visit');
+				sql.exec('DELETE FROM stats_games WHERE id = ?', visit.id);
+			}
+			this.addToLog(sql, kind === 'bot' && hasWaited ? 'waitedThenBot' : kind, ...sockets);
 		});
 	}
 
@@ -353,6 +390,7 @@ export class Lobby extends DurableObject<Env> {
 		this.savePlayer(socket);
 		const telegramProfile = getTelegramProfile(auth?.telegram);
 		if (telegramProfile) this.saveTelegramProfile(socket, telegramProfile);
+		this.saveVisit(socket);
 		this.saveStats((sql, day) => sql.exec(
 			`INSERT INTO stats_days (day, max_online) VALUES (?, ?)
 			ON CONFLICT (day) DO UPDATE SET max_online = excluded.max_online WHERE excluded.max_online > max_online`,
@@ -386,6 +424,7 @@ export class Lobby extends DurableObject<Env> {
 
 		// player could wait for the random enemy before, and shouldn't be matched with him anymore
 		updateData(socket, { userId: fromUserId, inviteId, map: undefined, replayId: undefined, probe: undefined });
+		this.saveWaiting(socket, 'invite');
 
 		const enemy = this.findEnemy(socket, data => (
 			Boolean(data.userId) &&
@@ -438,6 +477,7 @@ export class Lobby extends DurableObject<Env> {
 		// replayId and inviteId could be left from the previous game that was never started
 		updateData(socket, { userId: fromUserId, map, replayId: undefined, inviteId: undefined, probe: undefined, gameKind: undefined });
 		this.savePlayer(socket, 'searched');
+		this.saveWaiting(socket, 'search');
 		this.findRandomEnemy(socket);
 
 	}

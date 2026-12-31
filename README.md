@@ -83,7 +83,7 @@ npm test
 
 ### Statistics
 
-Number of players and games per day, the list of games (who played with whom) and the list of players that came from Telegram (name, username and photo) are available on **/api/stats** page. It's protected with the password (user name could be anything), that you have to set once from the **cloudflare** folder, until then the page is turned off:
+Number of players and games per day, the log of games and visits (who played with whom, who left without playing; name, username and photo if the player came from Telegram) are available on **/api/stats** page. It's protected with the password (user name could be anything), that you have to set once from the **cloudflare** folder, until then the page is turned off:
 
 ```
 wrangler secret put STATS_PASSWORD

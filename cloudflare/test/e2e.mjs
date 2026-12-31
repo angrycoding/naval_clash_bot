@@ -164,42 +164,49 @@ await test('garbage is ignored', async() => {
 	await a.close();
 });
 
-await test('statistics shows players from Telegram', async() => {
-	const getRows = page => page.split('<tr>').filter(row => row.includes('<time'));
-	const getPage = async() => {
+await test('statistics shows games and visits', async() => {
+	const getRow = async(text) => {
 		const response = await fetch(`${URL.replace(/^ws/, 'http')}stats`, {
 			headers: { Authorization: `Basic ${btoa(`:${STATS_PASSWORD}`)}` }
 		});
 		assert.equal(response.status, 200, 'run the worker with --var STATS_PASSWORD:local-test');
-		return response.text();
+		const rows = (await response.text()).split('<tr>').filter(row => row.includes('<time') && row.includes(text));
+		assert.equal(rows.length, 1, `${text}: ${rows.length} rows`);
+		return rows[0];
 	};
-	const id = Date.now();
-	const photoUrl = `https://t.me/i/userpic/320/${RUN}.svg`;
-	const phone = await connect('phone', { telegram: { id, name: `Old ${RUN}`, username: `u_${RUN}` } });
-	await phone.close();
-	// name was changed, the same person also plays from the computer
-	const profile = { id, name: `<b>${RUN}</b>`, username: `u_${RUN}`, photoUrl };
-	const [phone2, computer] = [await connect('phone', { telegram: profile }), await connect('computer', { telegram: profile })];
-	const bad = await connect('bad', { telegram: { id: id + 1, name: `Bad ${RUN}`, username: '"><script>', photoUrl: `https://example.com/${RUN}.png` } });
+	const check = async(name, ...texts) => {
+		await sleep(200);
+		const row = await getRow(name);
+		for (const text of texts) assert.ok(row.includes(text), `${name}: no ${text}`);
+		return row;
+	};
+	const search = player => player.send('startGameRequest', MAP, player.userId, '', '', '');
+	const telegram = { id: Date.now(), name: `<b>${RUN}</b>`, username: `u_${RUN}`, photoUrl: `https://t.me/i/userpic/320/${RUN}.svg` };
+
+	// the same visit after reconnect
+	await (await connect('fan', { telegram: { ...telegram, name: 'Old name' } })).close();
+	const fan = await connect('fan', { telegram });
+	let row = await check(`>@u_${RUN}<`, 'Только зашёл', '<td>—</td>', `src="${telegram.photoUrl}"`, `&#60;b&#62;${RUN}&#60;/b&#62;`);
+	assert.ok(!row.includes('Old name') && !row.includes(`<b>${RUN}`));
+
+	search(fan);
+	await check(`>@u_${RUN}<`, 'Ждал соперника', '<td>—</td>');
 	const browser = await connect(`browser-${RUN}`);
-	await connect(`idle-${RUN}`).then(idle => idle.close());
-	phone2.send('startGameRequest', MAP, phone2.userId, '', '', '');
-	browser.send('startGameRequest', MAP, browser.userId, '', '', '');
+	search(browser);
 	await browser.next('startGameResponse');
-	bad.send('botGameStarted');
-	await sleep(200);
-	const page = await getPage();
-	const [botGame, randomGame] = getRows(page);
-	assert.ok(botGame.includes(`Bad ${RUN}`) && botGame.includes('>Бот<') && botGame.includes('С ботом'));
-	assert.ok(randomGame.includes(`>@u_${RUN}<`) && randomGame.includes(photoUrl));
-	assert.ok(randomGame.includes(`browser-${RUN}`) && randomGame.includes('Со случайным'));
-	// once in the game and once in the list of players
-	assert.equal(page.split(`>@u_${RUN}<`).length, 3);
-	assert.ok(page.includes(`&#60;b&#62;${RUN}&#60;/b&#62;`) && !page.includes(`<b>${RUN}`) && !page.includes(`Old ${RUN}`));
-	assert.ok(page.includes(`src="${photoUrl}"`));
-	assert.ok(page.includes(`Bad ${RUN}`) && !page.includes('"><script') && !page.includes('example.com'));
-	assert.ok(!page.includes(`idle-${RUN}`));
-	for (const player of [phone2, computer, bad, browser]) await player.close();
+	assert.equal(await check(`>@u_${RUN}<`, `browser-${RUN}`, 'Играл со случайным'), await getRow(`browser-${RUN}`));
+
+	const host = await connect('host', { telegram: { id: 1, name: `Host ${RUN}`, username: '"><script>', photoUrl: `https://example.com/${RUN}.png` } });
+	host.send('inviteRequest', host.userId, `lonely-${RUN}`);
+	row = await check(`Host ${RUN}`, 'Ждал друга');
+	assert.ok(!row.includes('<script') && !row.includes('example.com'));
+	host.send('botGameStarted');
+	await check(`Host ${RUN}`, '>Бот<', 'Не дождался, играл с ботом');
+
+	const solo = await connect(`solo-${RUN}`);
+	solo.send('botGameStarted');
+	await check(`solo-${RUN}`, '>Бот<', '>Играл с ботом<');
+	for (const player of [fan, browser, host, solo]) await player.close();
 });
 
 process.exit(0);
