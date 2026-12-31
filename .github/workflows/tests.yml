@@ -41,7 +41,7 @@ jobs:
       - name: Test the protocol
         working-directory: cloudflare
         run: |
-          ../tests/node_modules/.bin/wrangler dev &
+          ../tests/node_modules/.bin/wrangler dev --var STATS_PASSWORD:local-test &
           curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:3495
           node test/e2e.mjs
           kill %1

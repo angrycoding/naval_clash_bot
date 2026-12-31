@@ -4,7 +4,7 @@ import ServerToClientEvents from '../../shared/ServerToClientEvents';
 import getRandomInt from '../../shared/getRandomInt';
 import GameState, { GameStatus } from '../../shared/GameState';
 import Map from '../../shared/Map';
-import renderStatsPage, { Stats } from './statsPage';
+import renderStatsPage, { STATS_MAX_GAMES, Stats } from './statsPage';
 
 interface Env {
 	LOBBY: DurableObjectNamespace<Lobby>;
@@ -32,6 +32,7 @@ interface SocketData {
 const MAX_MESSAGE_LENGTH = 4096;
 const MAX_ID_LENGTH = 200;
 const MAX_USER_NAME_LENGTH = 64;
+const MAX_PHOTO_URL_LENGTH = 300;
 const SHIP_CELLS_COUNT = 20;
 
 // how long to keep shots made while the enemy was reconnecting
@@ -45,6 +46,7 @@ const STALE_SOCKET_MS = 1000 * 100;
 const PROBE_TIMEOUT_MS = 1000 * 3;
 
 const STATS_DAYS = 30;
+const STATS_MAX_TELEGRAM_PLAYERS = 200;
 
 const getDay = (time = Date.now()) => new Date(time).toISOString().slice(0, 10);
 
@@ -63,6 +65,28 @@ const getMap = (value: unknown): Map | undefined => {
 	if (entries.length !== SHIP_CELLS_COUNT) return;
 	if (!entries.every(([index, cell]) => /^\d{1,2}$/.test(index) && Number.isInteger(cell))) return;
 	return Object.fromEntries(entries);
+}
+
+interface TelegramProfile {
+	id: number;
+	name: string;
+	username: string;
+	photoUrl: string;
+}
+
+// It comes from the client and is not verified, so it's good only for the statistics
+const getTelegramProfile = (value: any): TelegramProfile | undefined => {
+	const id = value?.id;
+	if (!Number.isSafeInteger(id) || id <= 0) return;
+	const username = getNonEmptyString(value.username);
+	const photoUrl = getNonEmptyString(value.photoUrl);
+	return {
+		id,
+		name: getNonEmptyString(value.name).slice(0, MAX_USER_NAME_LENGTH),
+		username: /^\w{1,32}$/.test(username) ? username : '',
+		// statistics page should not load pictures from the servers of strangers
+		photoUrl: photoUrl.length <= MAX_PHOTO_URL_LENGTH && /^https:\/\/t\.me\/i\/userpic\/[\w/.-]+$/.test(photoUrl) ? photoUrl : ''
+	};
 }
 
 const getRandomUserName = (locale: string) => {
@@ -124,6 +148,25 @@ export class Lobby extends DurableObject<Env> {
 			day TEXT PRIMARY KEY,
 			games INTEGER NOT NULL
 		) WITHOUT ROWID`);
+		ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS stats_telegram (
+			player TEXT PRIMARY KEY,
+			telegram_id INTEGER NOT NULL,
+			name TEXT NOT NULL,
+			username TEXT NOT NULL,
+			photo_url TEXT NOT NULL
+		) WITHOUT ROWID`);
+		// player2 is empty in games with the bot
+		ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS stats_games (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			time INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			player1 TEXT NOT NULL,
+			name1 TEXT NOT NULL,
+			country1 TEXT NOT NULL,
+			player2 TEXT NOT NULL DEFAULT '',
+			name2 TEXT NOT NULL DEFAULT '',
+			country2 TEXT NOT NULL DEFAULT ''
+		)`);
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -195,7 +238,29 @@ export class Lobby extends DurableObject<Env> {
 			countries: sql.exec<Stats['countries'][number]>(`
 				SELECT country, COUNT(DISTINCT player) AS players FROM stats_players
 				WHERE day >= ? GROUP BY country ORDER BY players DESC, country
-			`, since).toArray()
+			`, since).toArray(),
+			// The same person could play from the phone and from the computer.
+			// SQLite takes other columns from the row that has MAX(day)
+			telegramPlayers: sql.exec<Stats['telegramPlayers'][number]>(`
+				SELECT
+					t.name AS name, t.username AS username, t.photo_url AS photoUrl, p.country AS country,
+					COUNT(DISTINCT p.day) AS days, MAX(p.day) AS lastDay
+				FROM stats_telegram t JOIN stats_players p ON p.player = t.player
+				WHERE p.day >= ?
+				GROUP BY t.telegram_id ORDER BY lastDay DESC, days DESC, name LIMIT ?
+			`, since, STATS_MAX_TELEGRAM_PLAYERS).toArray(),
+			games: sql.exec<Stats['games'][number]>(`
+				SELECT
+					g.time AS time, g.kind AS kind,
+					COALESCE(NULLIF(t1.name, ''), g.name1) AS name1, g.country1 AS country1,
+					COALESCE(t1.username, '') AS username1, COALESCE(t1.photo_url, '') AS photoUrl1,
+					COALESCE(NULLIF(t2.name, ''), g.name2) AS name2, g.country2 AS country2,
+					COALESCE(t2.username, '') AS username2, COALESCE(t2.photo_url, '') AS photoUrl2
+				FROM stats_games g
+				LEFT JOIN stats_telegram t1 ON t1.player = g.player1
+				LEFT JOIN stats_telegram t2 ON t2.player = g.player2
+				ORDER BY g.id DESC LIMIT ?
+			`, STATS_MAX_GAMES).toArray()
 		};
 	}
 
@@ -205,11 +270,41 @@ export class Lobby extends DurableObject<Env> {
 		catch (e) { console.error('stats', e); }
 	}
 
+	// part of the id is enough to count players, but not enough to act on their behalf
+	private getStatsPlayer(socket: WebSocket) {
+		return getData(socket).persistentUserId!.slice(0, 24);
+	}
+
+	private saveTelegramProfile(socket: WebSocket, profile: TelegramProfile) {
+		this.saveStats(sql => sql.exec(
+			`INSERT INTO stats_telegram (player, telegram_id, name, username, photo_url) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (player) DO UPDATE SET
+				telegram_id = excluded.telegram_id, name = excluded.name,
+				username = excluded.username, photo_url = excluded.photo_url
+			WHERE (telegram_id, name, username, photo_url) IS NOT
+				(excluded.telegram_id, excluded.name, excluded.username, excluded.photo_url)`,
+			this.getStatsPlayer(socket), profile.id, profile.name, profile.username, profile.photoUrl
+		));
+	}
+
+	private saveGame(kind: 'random' | 'friend' | 'replay' | 'bot', ...sockets: WebSocket[]) {
+		this.saveStats(sql => {
+			const players = sockets.flatMap(socket => {
+				const { userName, country } = getData(socket);
+				return [this.getStatsPlayer(socket), userName || '', country || 'XX'];
+			});
+			const columns = ['player1', 'name1', 'country1', 'player2', 'name2', 'country2'].slice(0, players.length);
+			sql.exec(
+				`INSERT INTO stats_games (time, kind, ${columns.join(', ')}) VALUES (?, ?${', ?'.repeat(columns.length)})`,
+				Date.now(), kind, ...players
+			);
+		});
+	}
+
 	private savePlayer(socket: WebSocket, flag?: 'searched' | 'played') {
 		this.saveStats((sql, day) => {
-			const { persistentUserId, country } = getData(socket);
-			// part of the id is enough to count players, but not enough to act on their behalf
-			const player = persistentUserId!.slice(0, 24);
+			const { country } = getData(socket);
+			const player = this.getStatsPlayer(socket);
 			sql.exec(
 				'INSERT INTO stats_players (player, day, country) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
 				player, day, country || 'XX'
@@ -256,6 +351,8 @@ export class Lobby extends DurableObject<Env> {
 
 		updateData(socket, { persistentUserId, userName, userId });
 		this.savePlayer(socket);
+		const telegramProfile = getTelegramProfile(auth?.telegram);
+		if (telegramProfile) this.saveTelegramProfile(socket, telegramProfile);
 		this.saveStats((sql, day) => sql.exec(
 			`INSERT INTO stats_days (day, max_online) VALUES (?, ?)
 			ON CONFLICT (day) DO UPDATE SET max_online = excluded.max_online WHERE excluded.max_online > max_online`,
@@ -422,6 +519,7 @@ export class Lobby extends DurableObject<Env> {
 			`INSERT INTO stats_days (day, ${column}) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET ${column} = ${column} + 1`,
 			day
 		));
+		this.saveGame(gameKind, socket1, socket2);
 
 	}
 
@@ -435,6 +533,7 @@ export class Lobby extends DurableObject<Env> {
 			'INSERT INTO stats_bot_games (day, games) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET games = games + 1',
 			day
 		));
+		this.saveGame('bot', socket);
 	}
 
 	private onShot(socket: WebSocket, args: unknown[]) {

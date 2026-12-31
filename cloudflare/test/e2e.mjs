@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict';
 
 const URL = process.argv[2] || 'ws://localhost:3495/api/';
+// the same as in: wrangler dev --var STATS_PASSWORD:local-test
+const STATS_PASSWORD = 'local-test';
 const RUN = Math.random().toString(36).slice(2);
 const MAP = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i, 4]));
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-const connect = async(name, { isDead = false } = {}) => {
+const connect = async(name, { isDead = false, telegram } = {}) => {
 	const userId = `${name}-${RUN}`;
 	const socket = new WebSocket(URL);
 	const inbox = [];
@@ -19,7 +21,7 @@ const connect = async(name, { isDead = false } = {}) => {
 	};
 	await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
 	const send = (...message) => socket.send(JSON.stringify(message));
-	send('hello', { persistentUserId: `device-${name}-${RUN}`, userId, userName: name, locale: 'en' });
+	send('hello', { persistentUserId: `device-${name}-${RUN}`, userId, userName: name, locale: 'en', telegram });
 	return {
 		userId, socket, send, inbox,
 		next: async(event) => {
@@ -160,6 +162,44 @@ await test('garbage is ignored', async() => {
 	await a.next('pong');
 	assert.equal(a.inbox.length, 0);
 	await a.close();
+});
+
+await test('statistics shows players from Telegram', async() => {
+	const getRows = page => page.split('<tr>').filter(row => row.includes('<time'));
+	const getPage = async() => {
+		const response = await fetch(`${URL.replace(/^ws/, 'http')}stats`, {
+			headers: { Authorization: `Basic ${btoa(`:${STATS_PASSWORD}`)}` }
+		});
+		assert.equal(response.status, 200, 'run the worker with --var STATS_PASSWORD:local-test');
+		return response.text();
+	};
+	const id = Date.now();
+	const photoUrl = `https://t.me/i/userpic/320/${RUN}.svg`;
+	const phone = await connect('phone', { telegram: { id, name: `Old ${RUN}`, username: `u_${RUN}` } });
+	await phone.close();
+	// name was changed, the same person also plays from the computer
+	const profile = { id, name: `<b>${RUN}</b>`, username: `u_${RUN}`, photoUrl };
+	const [phone2, computer] = [await connect('phone', { telegram: profile }), await connect('computer', { telegram: profile })];
+	const bad = await connect('bad', { telegram: { id: id + 1, name: `Bad ${RUN}`, username: '"><script>', photoUrl: `https://example.com/${RUN}.png` } });
+	const browser = await connect(`browser-${RUN}`);
+	await connect(`idle-${RUN}`).then(idle => idle.close());
+	phone2.send('startGameRequest', MAP, phone2.userId, '', '', '');
+	browser.send('startGameRequest', MAP, browser.userId, '', '', '');
+	await browser.next('startGameResponse');
+	bad.send('botGameStarted');
+	await sleep(200);
+	const page = await getPage();
+	const [botGame, randomGame] = getRows(page);
+	assert.ok(botGame.includes(`Bad ${RUN}`) && botGame.includes('>Бот<') && botGame.includes('С ботом'));
+	assert.ok(randomGame.includes(`>@u_${RUN}<`) && randomGame.includes(photoUrl));
+	assert.ok(randomGame.includes(`browser-${RUN}`) && randomGame.includes('Со случайным'));
+	// once in the game and once in the list of players
+	assert.equal(page.split(`>@u_${RUN}<`).length, 3);
+	assert.ok(page.includes(`&#60;b&#62;${RUN}&#60;/b&#62;`) && !page.includes(`<b>${RUN}`) && !page.includes(`Old ${RUN}`));
+	assert.ok(page.includes(`src="${photoUrl}"`));
+	assert.ok(page.includes(`Bad ${RUN}`) && !page.includes('"><script') && !page.includes('example.com'));
+	assert.ok(!page.includes(`idle-${RUN}`));
+	for (const player of [phone2, computer, bad, browser]) await player.close();
 });
 
 process.exit(0);

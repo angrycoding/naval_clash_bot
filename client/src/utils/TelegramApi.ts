@@ -60,6 +60,14 @@ class TelegramApiClass extends EventEmitter {
 		return (Number.isInteger(result) && result > 0 ? result : 0);
 	}
 
+	// shown on the statistics page
+	getProfile = () => {
+		const id = this.getUserId();
+		if (!id) return;
+		const { first_name, last_name, username, photo_url } = Telegram.WebApp.initDataUnsafe.user;
+		return { id, name: [first_name, last_name].filter(Boolean).join(' '), username, photoUrl: photo_url };
+	}
+
 	getUserLocale = (): string => {
 		const result = Telegram?.WebApp?.initDataUnsafe?.user?.language_code;
 		return (typeof result === 'string' && result.trim() ? result : '').trim().toLowerCase();

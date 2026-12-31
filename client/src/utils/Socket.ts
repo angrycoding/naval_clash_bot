@@ -66,6 +66,7 @@ class Socket {
 				persistentUserId,
 				userId: getTempUserId(),
 				userName: TelegramApi.getFirstName() || new URLSearchParams(window.location.search).get('name'),
+				telegram: TelegramApi.getProfile(),
 			}]);
 			// user id is changed when the game is over, so skip requests from the previous game
 			if (this.pendingRequest?.includes(getTempUserId())) this.send(this.pendingRequest);

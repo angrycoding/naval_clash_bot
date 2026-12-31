@@ -67,7 +67,7 @@ cd ../cloudflare
 wrangler dev
 ```
 
-Now open http://localhost:3495/ in two tabs. If you run client using **yarn start**, it connects to the same port. While **wrangler dev** is running, you can check the protocol with **node test/e2e.mjs**, and **wrangler types** generates types for the editor. To publish everything run **wrangler deploy**, then give the resulting url to the [BotFather](https://t.me/BotFather).
+Now open http://localhost:3495/ in two tabs. If you run client using **yarn start**, it connects to the same port. While **wrangler dev** is running, you can check the protocol with **node test/e2e.mjs** (it also needs **--var STATS_PASSWORD:local-test** option of **wrangler dev**), and **wrangler types** generates types for the editor. To publish everything run **wrangler deploy**, then give the resulting url to the [BotFather](https://t.me/BotFather).
 
 ### Running the tests
 
@@ -83,7 +83,7 @@ npm test
 
 ### Statistics
 
-Number of players and games per day is available on **/api/stats** page. It's protected with the password (user name could be anything), that you have to set once from the **cloudflare** folder, until then the page is turned off:
+Number of players and games per day, the list of games (who played with whom) and the list of players that came from Telegram (name, username and photo) are available on **/api/stats** page. It's protected with the password (user name could be anything), that you have to set once from the **cloudflare** folder, until then the page is turned off:
 
 ```
 wrangler secret put STATS_PASSWORD
